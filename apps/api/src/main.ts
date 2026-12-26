@@ -31,7 +31,13 @@ async function bootstrap(): Promise<void> {
   });
 
   app.use(cookieParser());
-  app.useBodyParser('json', { limit: `${maxBodyMb}mb` });
+  app.useBodyParser('json', {
+    limit: `${maxBodyMb}mb`,
+    verify: (req: unknown, _res: unknown, buf: Buffer) => {
+      // Preserve raw bytes for HMAC webhook signature verification (e.g. Razorpay)
+      (req as { rawBody?: Buffer }).rawBody = buf;
+    },
+  });
   app.useBodyParser('urlencoded', { extended: true, limit: `${maxBodyMb}mb` });
 
   app.use(

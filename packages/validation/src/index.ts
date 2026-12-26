@@ -170,3 +170,28 @@ export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
 export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;
 export type SellerRejectOrderInput = z.infer<typeof sellerRejectOrderSchema>;
 export type SimulatePaymentInput = z.infer<typeof simulatePaymentSchema>;
+
+// --- Phase 11: Payments, Refunds & Settlements Validation ---
+
+export const verifyPaymentSchema = z.object({
+  providerOrderId: z.string().trim().min(4).max(120),
+  providerPaymentId: z.string().trim().min(4).max(120),
+  signature: z.string().trim().min(16).max(256),
+});
+
+export const createRefundSchema = z.object({
+  paymentId: z.string().trim().min(12),
+  sellerOrderId: z.string().trim().min(12).optional(),
+  amountPaise: z.coerce.number().int().positive('Refund amount must be positive integer paise'),
+  reason: z.string().trim().min(3).max(400),
+});
+
+export const createSettlementSchema = z.object({
+  sellerId: z.string().trim().min(12),
+  periodStart: z.string().datetime(),
+  periodEnd: z.string().datetime(),
+});
+
+export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>;
+export type CreateRefundInput = z.infer<typeof createRefundSchema>;
+export type CreateSettlementInput = z.infer<typeof createSettlementSchema>;

@@ -20,6 +20,7 @@
     "admin:create": "pnpm --filter @marketplace/api admin:create",
     "storage:cleanup": "pnpm --filter @marketplace/api storage:cleanup",
     "inventory:expire-reservations": "pnpm --filter @marketplace/api inventory:expire-reservations",
+    "finance:check": "pnpm --filter @marketplace/api finance:check",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

@@ -1,6 +1,7 @@
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { SellerLayout } from '../layouts/SellerLayout';
 import { SellerLoginPage, SellerStatusPage } from '../pages/AuthPages';
+import { SellerEarningsPage, SellerLedgerPage, SellerSettlementsPage } from '../pages/FinancePages';
 import { OnboardingPage } from '../pages/OnboardingPage';
 import { SellerOrderDetailPage, SellerOrdersPage } from '../pages/OrdersPages';
 import { DashboardPage } from '../pages/Pages';
@@ -124,20 +125,10 @@ export const router = createBrowserRouter([
           </ProtectedSellerRoute>
         ),
       },
-      {
-        path: 'finance/earnings',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Earnings & Settlements"
-              badge="Phase 11"
-              description="Commission breakdown, financial ledger, and payout settlements."
-              emptyTitle="Finance engine opens in Phase 11"
-              emptyDescription="No fabricated balances or payouts are displayed."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
+      { path: 'finance/earnings', element: <ProtectedSellerRoute><SellerEarningsPage /></ProtectedSellerRoute> },
+      { path: 'finance/commission', element: <ProtectedSellerRoute><SellerEarningsPage /></ProtectedSellerRoute> },
+      { path: 'finance/ledger', element: <ProtectedSellerRoute><SellerLedgerPage /></ProtectedSellerRoute> },
+      { path: 'finance/settlements', element: <ProtectedSellerRoute><SellerSettlementsPage /></ProtectedSellerRoute> },
       {
         path: 'business/profile',
         element: (

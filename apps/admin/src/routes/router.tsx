@@ -2,6 +2,7 @@ import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { AdminLoginPage } from '../pages/AuthPages';
 import { CommissionRulesPage } from '../pages/CommissionRulesPage';
+import { AdminLedgerPage, AdminPaymentsPage, AdminRefundsPage, AdminSettlementsPage } from '../pages/FinancePages';
 import { AdminOrderDetailPage, AdminOrdersPage, AdminReservationsPage } from '../pages/OrdersPages';
 import { AdminDashboardPage, AdminPlaceholderPage } from '../pages/Pages';
 import { useAdminAuthStore } from '../stores/authStore';
@@ -38,8 +39,11 @@ export const router = createBrowserRouter([
       { path: 'delivery', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Delivery Monitoring (Phase 12)" description="Seller-managed delivery tracking opens in Phase 12." /></ProtectedAdminRoute> },
       { path: 'returns', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Returns & Refunds (Phase 13)" description="Return and refund moderation opens in Phase 13." /></ProtectedAdminRoute> },
       { path: 'finance/commissions', element: <ProtectedAdminRoute><CommissionRulesPage /></ProtectedAdminRoute> },
-      { path: 'finance/payments', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Payments (Phase 11)" description="Payment reconciliation opens in Phase 11." /></ProtectedAdminRoute> },
-      { path: 'finance/settlements', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Settlements (Phase 11)" description="Seller payouts open in Phase 11." /></ProtectedAdminRoute> },
+      { path: 'finance/payments', element: <ProtectedAdminRoute><AdminPaymentsPage /></ProtectedAdminRoute> },
+      { path: 'finance/ledger', element: <ProtectedAdminRoute><AdminLedgerPage /></ProtectedAdminRoute> },
+      { path: 'finance/settlements', element: <ProtectedAdminRoute><AdminSettlementsPage /></ProtectedAdminRoute> },
+      { path: 'finance/refunds', element: <ProtectedAdminRoute><AdminRefundsPage /></ProtectedAdminRoute> },
+      { path: 'finance/reconciliation', element: <ProtectedAdminRoute><AdminSettlementsPage /></ProtectedAdminRoute> },
       { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketing & Banners" description="Banner & coupon configuration (redemption opens in Phase 10)." /></ProtectedAdminRoute> },
       { path: 'reports', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Reports & Analytics" description="Data-backed customer, seller, product, and inventory reports." /></ProtectedAdminRoute> },
       { path: 'storage', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Storage Management" description="MongoDB GridFS usage monitoring via GET /api/v1/admin/storage/usage." /></ProtectedAdminRoute> },

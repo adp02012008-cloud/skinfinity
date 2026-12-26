@@ -62,3 +62,26 @@
   - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
   - Live Atlas `commerce-live.integration.spec.ts` (`skinfinity_test`): 2/2 passed (concurrent last-unit race prevention + full multi-seller checkout, idempotency, payment simulation, isolated cancellation, seller ownership isolation).
 - **Status**: Phase 10 complete (development test payments only; **no real money collected**). Ready for **Phase 11** when requested.
+
+
+## Phase 11 — Payments, Commission Accounting, Double-Entry Ledger & Settlements (Completed — Sandbox/Dev)
+
+- **Shared packages**: Added payment, ledger, settlement, refund, and reconciliation contracts (`packages/shared-types`) and Zod schemas (`packages/validation`).
+- **Backend (`apps/api/src/modules/finance/`)**:
+  - `finance-rules.ts`: Commission precedence (`SELLER > CATEGORY > GLOBAL`), integer-paise calculation, constant-time HMAC-SHA256 checkout & raw-body webhook verifiers, balanced double-entry ledger builders (`ORDER_CAPTURE`, `REFUND`, `SETTLEMENT_PAYOUT`).
+  - `providers/payment-provider.interface.ts` & `razorpay-payment.provider.ts`: Reusable adapter + Razorpay Test Mode (`rzp_test_` enforced in sandbox).
+  - `finance.service.ts` & `finance.controller.ts`: Gateway order initiation/verification, raw-body webhook endpoint (`POST /api/v1/webhooks/razorpay`), idempotent double-entry ledger posting, refund over-refund protection & reversal ledger, settlement `ON_HOLD` creation with double-settlement prevention, reconciliation scanner, seller & admin finance APIs.
+  - `main.ts`: Preserves `req.rawBody` bytes for HMAC webhook verification.
+  - `env.validation.ts`: Added `PAYMENT_MODE`, `ENABLE_LIVE_PAYMENTS`, `ENABLE_LIVE_SETTLEMENTS`, `ENABLE_SANDBOX_REFUNDS`, `ENABLE_SANDBOX_TRANSFERS`, `RAZORPAY_*`, `PAYMENT_RECONCILIATION_BATCH_SIZE` with sandbox safety guards.
+  - `finance-check.ts`: Read-only ledger balance verification CLI (`pnpm finance:check`).
+- **Frontends**:
+  - Seller (`apps/seller`): `/finance/earnings`, `/finance/commission`, `/finance/ledger`, `/finance/settlements`.
+  - Admin (`apps/admin`): `/finance/payments`, `/finance/ledger`, `/finance/settlements`, `/finance/refunds`, `/finance/reconciliation`.
+- **Verification**:
+  - `pnpm build`: 9/9 packages passed.
+  - `pnpm typecheck`: 14/14 tasks passed.
+  - `pnpm lint`: 0 errors across 9 packages.
+  - `pnpm test`: 14/14 tasks passed (`@marketplace/api`: 11/11 suites, 59/59 tests; `@marketplace/utilities`: 3/3 tests).
+  - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
+  - Live Atlas `finance-live.integration.spec.ts` (`skinfinity_test`): 1/1 suite, 4/4 tests passed.
+- **Status**: Phase 11 complete at development/sandbox level (**no real money collected or transferred**). Ready for **Phase 12** when requested.

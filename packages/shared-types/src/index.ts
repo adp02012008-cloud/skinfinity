@@ -378,3 +378,121 @@ export interface InventoryReservation {
   confirmedAt?: string;
   createdAt: string;
 }
+
+// --- Phase 11: Payments, Commission, Ledger & Settlement Contracts ---
+
+export type PaymentEnvironment = 'SIMULATED' | 'SANDBOX' | 'LIVE';
+
+export type SettlementStatus =
+  | 'DRAFT'
+  | 'ELIGIBLE'
+  | 'APPROVED'
+  | 'PROCESSING'
+  | 'PAID'
+  | 'FAILED'
+  | 'ON_HOLD';
+
+export type RefundStatus = 'REQUESTED' | 'PROCESSING' | 'PROCESSED' | 'FAILED' | 'CANCELLED';
+
+export interface PaymentSummary {
+  id: string;
+  parentOrderId: string;
+  buyerId: string;
+  provider: string;
+  providerOrderId?: string;
+  providerPaymentId?: string;
+  amountPaise: number;
+  currency: string;
+  methodCategory: string;
+  status: string;
+  verified: boolean;
+  paidAt?: string;
+  createdAt: string;
+}
+
+export interface PaymentVerificationResult {
+  orderId: string;
+  paymentId: string;
+  status: string;
+  verified: boolean;
+  amountPaise: number;
+  currency: string;
+}
+
+export interface LedgerEntrySummary {
+  id: string;
+  ledgerTransactionId: string;
+  financialAccountId: string;
+  accountCode?: string;
+  sellerId: string | null;
+  direction: 'DEBIT' | 'CREDIT';
+  amountPaise: number;
+  currency: string;
+  createdAt: string;
+}
+
+export interface LedgerTransactionSummary {
+  id: string;
+  transactionRef: string;
+  transactionType: string;
+  orderId?: string;
+  sellerOrderId?: string;
+  paymentId?: string;
+  refundId?: string;
+  settlementId?: string;
+  currency: string;
+  description: string;
+  entries?: LedgerEntrySummary[];
+  createdAt: string;
+}
+
+export interface SellerEarningsSummary {
+  sellerId: string;
+  currency: string;
+  grossEligibleSalesPaise: number;
+  commissionPaise: number;
+  refundAdjustmentsPaise: number;
+  payableBalancePaise: number;
+  heldAmountPaise: number;
+  settledAmountPaise: number;
+  isTestMode: boolean;
+}
+
+export interface SettlementSummary {
+  id: string;
+  sellerId: string;
+  settlementRef: string;
+  periodStart: string;
+  periodEnd: string;
+  grossEligibleSalesPaise: number;
+  commissionPaise: number;
+  refundAdjustmentsPaise: number;
+  otherAdjustmentsPaise: number;
+  netPayablePaise: number;
+  currency: string;
+  status: SettlementStatus;
+  providerTransferRef?: string;
+  processedAt?: string;
+  createdAt: string;
+}
+
+export interface RefundSummary {
+  id: string;
+  orderId: string;
+  sellerOrderId?: string;
+  paymentId: string;
+  amountPaise: number;
+  currency: string;
+  reason: string;
+  providerRefundId?: string;
+  status: RefundStatus;
+  processedAt?: string;
+  createdAt: string;
+}
+
+export interface ReconciliationIssue {
+  type: 'UNBALANCED_LEDGER' | 'CAPTURED_WITHOUT_LEDGER' | 'FAILED_WEBHOOK' | 'PENDING_PAYMENT_OVERDUE';
+  entityId: string;
+  message: string;
+  severity: 'WARNING' | 'CRITICAL';
+}

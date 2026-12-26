@@ -49,12 +49,37 @@ const envSchema = z
     CART_MAX_QUANTITY_PER_ITEM: z.coerce.number().int().min(1).max(100).default(20),
     CHECKOUT_QUOTE_EXPIRY_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
     INVENTORY_RESERVATION_EXPIRY_MINUTES: z.coerce.number().int().min(1).max(60).default(15),
-    PAYMENT_PROVIDER: z.enum(['simulated']).default('simulated'),
+    PAYMENT_PROVIDER: z.enum(['simulated', 'razorpay']).default('simulated'),
+    PAYMENT_MODE: z.enum(['sandbox', 'live']).default('sandbox'),
     ENABLE_PAYMENT_SIMULATOR: z
       .enum(['true', 'false'])
       .optional()
       .default('false')
       .transform((value) => value === 'true'),
+    ENABLE_LIVE_PAYMENTS: z
+      .enum(['true', 'false'])
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true'),
+    ENABLE_LIVE_SETTLEMENTS: z
+      .enum(['true', 'false'])
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true'),
+    ENABLE_SANDBOX_REFUNDS: z
+      .enum(['true', 'false'])
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true'),
+    ENABLE_SANDBOX_TRANSFERS: z
+      .enum(['true', 'false'])
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true'),
+    RAZORPAY_KEY_ID: z.string().trim().optional().default(''),
+    RAZORPAY_KEY_SECRET: z.string().trim().optional().default(''),
+    RAZORPAY_WEBHOOK_SECRET: z.string().trim().optional().default(''),
+    PAYMENT_RECONCILIATION_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
     ORDER_CURRENCY: z.string().trim().length(3).default('INR'),
     INVENTORY_EXPIRY_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
 
@@ -95,6 +120,20 @@ const envSchema = z
           message: 'ENABLE_PAYMENT_SIMULATOR must never be enabled in production',
         });
       }
+    }
+    if (data.ENABLE_LIVE_PAYMENTS && data.PAYMENT_MODE !== 'live') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ENABLE_LIVE_PAYMENTS'],
+        message: 'ENABLE_LIVE_PAYMENTS requires PAYMENT_MODE=live',
+      });
+    }
+    if (data.PAYMENT_MODE === 'sandbox' && data.RAZORPAY_KEY_ID && !data.RAZORPAY_KEY_ID.startsWith('rzp_test_')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['RAZORPAY_KEY_ID'],
+        message: 'In sandbox mode, RAZORPAY_KEY_ID must use a test key starting with rzp_test_',
+      });
     }
   });
 

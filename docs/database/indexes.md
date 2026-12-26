@@ -1,0 +1,6 @@
+# Index Strategy
+
+- **Unique identity & anti-duplication:** `users.normalizedEmail`, `roles.code`, `permissions.code`, `sellers.storeSlug`, `seller_memberships(sellerId, userId)`, `categories.slug`, `brands.slug`, `brands.normalizedName`, `products.slug`, `product_variants(productId, variantCode)`, `seller_listings(sellerId, sellerSku)`, `inventory.listingId`, `inventory_reservations.reservationKey`, `carts.buyerId`, `wishlists(buyerId, productId)`, `checkout_sessions(buyerId, idempotencyKey)`, `orders.orderNumber`, `seller_orders.sellerOrderNumber`, `payments.idempotencyKey`, `webhook_events(provider, providerEventId)`, `refunds.idempotencyKey`, `ledger_transactions.idempotencyKey`, `settlement_items.sellerOrderId`, `invoices.invoiceNumber`, `jobs.idempotencyKey`.
+- **TTL indexes:** ONLY on ephemeral auth collections (`sessions.expiresAt`, `password_reset_tokens.expiresAt`). **Never** on `inventory_reservations.expiresAt` (must be released idempotently by app jobs).
+- **Search:** Weighted MongoDB text index on `products(name, searchKeywords, shortDescription)`.
+- **Synchronization:** Controlled via `MONGODB_AUTO_INDEX` (disabled automatically in `production`). Run `pnpm db:indexes` safely in controlled deployments.

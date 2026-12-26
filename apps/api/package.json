@@ -7,6 +7,9 @@
     "build": "nest build",
     "dev": "nest start --watch",
     "start": "node dist/main.js",
+    "db:seed": "node dist/database/scripts/seed.js",
+    "db:indexes": "node dist/database/scripts/sync-indexes.js",
+    "db:check": "node dist/database/scripts/db-check.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src test",
     "test": "jest --passWithNoTests"
@@ -20,6 +23,7 @@
     "@nestjs/swagger": "^11.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
+    "dotenv": "^16.4.7",
     "helmet": "^8.0.0",
     "mongoose": "^8.10.0",
     "reflect-metadata": "^0.2.2",

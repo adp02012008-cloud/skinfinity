@@ -1,16 +1,59 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  API_PREFIX: z.string().trim().min(1).default('api/v1'),
-  BUYER_WEB_URL: z.string().url().default('http://localhost:5173'),
-  SELLER_WEB_URL: z.string().url().default('http://localhost:5174'),
-  ADMIN_WEB_URL: z.string().url().default('http://localhost:5175'),
-  // Optional during Phase 2 standalone health-check demonstration.
-  // MongoDB Atlas connection and schemas are configured in Phase 3.
-  MONGODB_URI: z.string().trim().optional().default(''),
-});
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    API_PREFIX: z.string().trim().min(1).default('api/v1'),
+    APP_NAME: z.string().trim().min(1).default('Skinfinity'),
+
+    MONGODB_URI: z.string().trim().optional().default(''),
+    MONGODB_DATABASE: z.string().trim().min(1).default('skinfinity_dev'),
+    MONGODB_TEST_URI: z.string().trim().optional().default(''),
+    MONGODB_AUTO_INDEX: z
+      .enum(['true', 'false'])
+      .optional()
+      .default('true')
+      .transform((value) => value === 'true'),
+
+    BUYER_WEB_URL: z.string().url().default('http://localhost:5173'),
+    SELLER_WEB_URL: z.string().url().default('http://localhost:5174'),
+    ADMIN_WEB_URL: z.string().url().default('http://localhost:5175'),
+
+    JWT_ACCESS_SECRET: z.string().trim().optional().default(''),
+    JWT_REFRESH_SECRET: z.string().trim().optional().default(''),
+
+    MAX_IMAGE_UPLOAD_MB: z.coerce.number().positive().max(20).default(2),
+    MAX_DOCUMENT_UPLOAD_MB: z.coerce.number().positive().max(25).default(5),
+    STORAGE_WARNING_INFO_PCT: z.coerce.number().min(1).max(99).default(60),
+    STORAGE_WARNING_HIGH_PCT: z.coerce.number().min(1).max(99).default(80),
+    STORAGE_WARNING_CRITICAL_PCT: z.coerce.number().min(1).max(100).default(90),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production') {
+      if (!data.MONGODB_URI) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['MONGODB_URI'],
+          message: 'MONGODB_URI is required in production',
+        });
+      }
+      if (data.JWT_ACCESS_SECRET.length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_ACCESS_SECRET'],
+          message: 'JWT_ACCESS_SECRET must be at least 32 characters in production',
+        });
+      }
+      if (data.JWT_REFRESH_SECRET.length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_REFRESH_SECRET'],
+          message: 'JWT_REFRESH_SECRET must be at least 32 characters in production',
+        });
+      }
+    }
+  });
 
 export type AppEnv = z.infer<typeof envSchema>;
 

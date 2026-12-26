@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './config/env.validation';
-import { DatabaseStatusService } from './database/database-status.service';
+import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './modules/health/health.module';
 
 @Module({
@@ -11,8 +11,8 @@ import { HealthModule } from './modules/health/health.module';
       envFilePath: ['.env', '.env.local'],
       validate: validateEnv,
     }),
+    DatabaseModule,
     HealthModule,
   ],
-  providers: [DatabaseStatusService],
 })
 export class AppModule {}

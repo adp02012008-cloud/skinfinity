@@ -1,32 +1,26 @@
 # Project Progress
 
 ## Phase 1 — Software Installation and Account Creation
-- **Status:** Environment verified (Windows 11, Node v20.18.0, npm 10.8.2, Git 2.51.0, VS Code 1.132.0, `pnpm` 12.31.0 installed in Phase 2).
+- **Status:** Environment verified (Windows 11, Node v20.18.0, npm 10.8.2, Git 2.51.0, VS Code 1.132.0, `pnpm` 12.31.0).
 - **Pending user action:** Confirm MongoDB Compass installation and free accounts (GitHub, MongoDB Atlas, Vercel, Render).
 
 ## Phase 2 — Monorepo and Project Foundation
-- **Status:** Implemented and verified locally.
-- **Created applications:**
-  - `apps/api` (`@marketplace/api`, NestJS 11, port 3000, `/api/v1`, `/api/v1/health`, `/api/docs`)
-  - `apps/buyer` (`@marketplace/buyer`, **Sk infinity**, React 18 + Vite 6 + Tailwind CSS 3, port 5173)
-  - `apps/seller` (`@marketplace/seller`, React 18 + Vite 6 + Tailwind CSS 3, port 5174)
-  - `apps/admin` (`@marketplace/admin`, React 18 + Vite 6 + Tailwind CSS 3, port 5175)
-- **Created shared packages:**
-  - `packages/shared-types`
-  - `packages/api-client`
-  - `packages/validation`
-  - `packages/utilities` (Vitest unit tests)
-  - `packages/ui`
-- **Verified results (actually executed):**
-  - `pnpm install` — Passed (`pnpm` v12.31.0, 756 packages, `esbuild` build scripts approved via `allowBuilds`).
-  - `pnpm build` — Passed (9/9 tasks).
-  - `pnpm typecheck` — Passed (exit code 0).
-  - `pnpm lint` — Passed (exit code 0).
-  - `pnpm test` — Passed (14/14 tasks; `@marketplace/utilities` 3/3 Vitest tests, `@marketplace/api` 1/1 Jest test).
-  - Runtime smoke check: `GET http://localhost:3000/api/v1/health` returned `{"status":"ok","service":"marketplace-api"}`; `GET http://localhost:3000/api/docs` returned HTTP `200`.
-  - Git check: Single `.git` repository at `marketplace/.git`; `.env`, `node_modules`, `dist`, `.turbo` ignored.
-- **Pending user action:**
-  - Create private GitHub repository named `marketplace` and push `main` branch.
+- **Status:** Completed and pushed to `https://github.com/adp02012008-cloud/skinfinity.git` (`main`).
+- **Apps:** `apps/api` (`:3000`), `apps/buyer` (**Sk infinity**, `:5173`), `apps/seller` (`:5174`), `apps/admin` (`:5175`).
+- **Packages:** `shared-types`, `api-client`, `validation`, `utilities`, `ui`.
+
+## Phase 3 — MongoDB Database Design and Mongoose Implementation
+- **Status:** **Partially completed** (all code, 51 Mongoose schemas, infrastructure, seeds, scripts, docs, and unit/schema tests implemented and passing; **live Atlas integration tests remain blocked until `MONGODB_URI` / `MONGODB_TEST_URI` are added to `apps/api/.env`**).
+- **Implemented:**
+  - `apps/api/src/database/` (`database.module.ts`, `database.config.ts`, `database.constants.ts`, `database-health.service.ts`, `transaction.service.ts`, `schema-registry.ts`, `utils/money.util.ts`, `utils/query-safety.util.ts`, `migrations/migration.interface.ts`, `seeds/`, `scripts/`).
+  - **51 domain-specific Mongoose schemas** under `apps/api/src/modules/*/schemas/`.
+  - GridFS storage abstraction & threshold evaluator under `apps/api/src/modules/storage/`.
+  - Health endpoints: `GET /api/v1/health` (liveness) & `GET /api/v1/health/ready` (database readiness).
+  - Root scripts: `pnpm db:seed`, `pnpm db:indexes`, `pnpm db:check`.
+  - Database documentation in `docs/database/`.
+- **Blocked / Pending user action:**
+  - Create free MongoDB Atlas M0 cluster (`Skinfinity` project) and add `MONGODB_URI` & `MONGODB_TEST_URI` privately in `apps/api/.env`.
+  - Run `pnpm db:check`, `pnpm db:indexes`, `pnpm db:seed`, and live integration tests.
 
 ## Next Phase
-- **Phase 3 — MongoDB Database Design and Mongoose Schemas**
+- **Phase 4 — NestJS Backend Foundation**

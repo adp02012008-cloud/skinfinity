@@ -1,0 +1,8 @@
+# Note: robots.txt is NOT an access control mechanism.
+User-agent: *
+Allow: /
+Disallow: /account
+Disallow: /wishlist
+Disallow: /cart
+Disallow: /checkout
+Disallow: /notifications

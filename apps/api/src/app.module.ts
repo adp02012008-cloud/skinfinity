@@ -7,6 +7,7 @@ import { validateEnv, type AppEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BuyerModule } from './modules/buyer/buyer.module';
 import { HealthModule } from './modules/health/health.module';
 import { SellersModule } from './modules/sellers/sellers.module';
 import { StorageModule } from './modules/storage/storage.module';
@@ -30,6 +31,7 @@ import { StorageModule } from './modules/storage/storage.module';
     }),
     DatabaseModule,
     AuthModule,
+    BuyerModule,
     AdminModule,
     SellersModule,
     StorageModule,

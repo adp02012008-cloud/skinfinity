@@ -22,8 +22,11 @@
 - **Status:** Partially completed (`db0fdfb`).
 
 ## Phase 8 — Admin Website and Marketplace Administration System
-- **Status:** **Partially completed** (`AdminModule` with MFA-enforcing `AdminAccessGuard`, `admin-rules.ts`, `AdminService`, `AdminController`, unit tests, upgraded Skinfinity Admin Portal with Commission Preview Calculator, and docs implemented; **live DB integration tests await `MONGODB_URI` in `apps/api/.env`**).
-- **Deferred honestly to later phases:** Orders (Phase 10), Payments/Ledger/Settlements (Phase 11), Delivery (Phase 12), Returns/Refunds (Phase 13).
+- **Status:** Partially completed (`71ed743`).
+
+## Phase 9 — Buyer Website (Sk infinity) and Customer Shopping Experience
+- **Status:** **Partially completed** (`BuyerModule` with `buyer-rules.ts`, `BuyerService`, `BuyerController`, unit tests, upgraded responsive **Sk infinity** storefront with mobile bottom nav, search/product/PIN-check/policy pages, `robots.txt`, and docs implemented; **live DB discovery & end-to-end tests await `MONGODB_URI` in `apps/api/.env`**).
+- **Deferred honestly to later phases:** Cart & Checkout (Phase 10), Payments/Settlements (Phase 11), Delivery Tracking (Phase 12), Returns/Support (Phase 13).
 
 ## Next Phase
-- **Phase 9 — Complete Buyer Website and Customer Shopping Experience**
+- **Phase 10 — Shopping Cart, Inventory Reservations, Checkout and Multi-Seller Order Management**

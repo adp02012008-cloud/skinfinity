@@ -45,6 +45,19 @@ const envSchema = z
     STORAGE_WARNING_HIGH_PCT: z.coerce.number().min(1).max(99).default(80),
     STORAGE_WARNING_CRITICAL_PCT: z.coerce.number().min(1).max(100).default(90),
 
+    CART_MAX_ITEMS: z.coerce.number().int().min(1).max(200).default(50),
+    CART_MAX_QUANTITY_PER_ITEM: z.coerce.number().int().min(1).max(100).default(20),
+    CHECKOUT_QUOTE_EXPIRY_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
+    INVENTORY_RESERVATION_EXPIRY_MINUTES: z.coerce.number().int().min(1).max(60).default(15),
+    PAYMENT_PROVIDER: z.enum(['simulated']).default('simulated'),
+    ENABLE_PAYMENT_SIMULATOR: z
+      .enum(['true', 'false'])
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true'),
+    ORDER_CURRENCY: z.string().trim().length(3).default('INR'),
+    INVENTORY_EXPIRY_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
+
     LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug', 'verbose']).default('debug'),
     SWAGGER_ENABLED: z
       .enum(['true', 'false'])
@@ -73,6 +86,13 @@ const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['JWT_REFRESH_SECRET'],
           message: 'JWT_REFRESH_SECRET must be at least 32 characters in production',
+        });
+      }
+      if (data.ENABLE_PAYMENT_SIMULATOR) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ENABLE_PAYMENT_SIMULATOR'],
+          message: 'ENABLE_PAYMENT_SIMULATOR must never be enabled in production',
         });
       }
     }

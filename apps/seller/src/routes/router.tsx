@@ -2,6 +2,7 @@ import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { SellerLayout } from '../layouts/SellerLayout';
 import { SellerLoginPage, SellerStatusPage } from '../pages/AuthPages';
 import { OnboardingPage } from '../pages/OnboardingPage';
+import { SellerOrderDetailPage, SellerOrdersPage } from '../pages/OrdersPages';
 import { DashboardPage } from '../pages/Pages';
 import { AddProductPage, SellerSectionPage } from '../pages/ProductsPages';
 import { useSellerAuthStore } from '../stores/authStore';
@@ -103,20 +104,12 @@ export const router = createBrowserRouter([
           </ProtectedSellerRoute>
         ),
       },
-      {
-        path: 'orders',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Orders"
-              badge="Phase 10 & 12"
-              description="Seller order acceptance, packing, and self-managed delivery tracking."
-              emptyTitle="Order processing opens in Phase 10"
-              emptyDescription="No fabricated orders are shown. Real multi-seller orders connect in Phase 10."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
+      { path: 'orders', element: <ProtectedSellerRoute><SellerOrdersPage /></ProtectedSellerRoute> },
+      { path: 'orders/new', element: <ProtectedSellerRoute><SellerOrdersPage statusFilter="CONFIRMED" /></ProtectedSellerRoute> },
+      { path: 'orders/accepted', element: <ProtectedSellerRoute><SellerOrdersPage statusFilter="ACCEPTED" /></ProtectedSellerRoute> },
+      { path: 'orders/packing', element: <ProtectedSellerRoute><SellerOrdersPage statusFilter="PACKING" /></ProtectedSellerRoute> },
+      { path: 'orders/cancelled', element: <ProtectedSellerRoute><SellerOrdersPage statusFilter="CANCELLED" /></ProtectedSellerRoute> },
+      { path: 'orders/:id', element: <ProtectedSellerRoute><SellerOrderDetailPage /></ProtectedSellerRoute> },
       {
         path: 'returns',
         element: (

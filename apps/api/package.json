@@ -12,6 +12,7 @@
     "db:check": "node dist/database/scripts/db-check.js",
     "admin:create": "node dist/database/scripts/create-admin.js",
     "storage:cleanup": "node dist/database/scripts/storage-cleanup.js",
+    "inventory:expire-reservations": "node dist/database/scripts/expire-reservations.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src test",
     "test": "jest --passWithNoTests",

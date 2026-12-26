@@ -40,3 +40,25 @@
 
 ## Next Phase
 - **Phase 10 — Shopping Cart, Inventory Reservations, Checkout and Multi-Seller Order Management**
+
+
+## Phase 10 — Cart, Inventory Reservations, Checkout & Multi-Seller Orders (Completed)
+
+- **Shared packages**: Added commerce TypeScript contracts (`packages/shared-types`), Zod schemas (`packages/validation`), and typed commerce methods (`packages/api-client`).
+- **Backend (`apps/api/src/modules/commerce/`)**:
+  - `commerce-rules.ts`: Integer-paise discount allocation, coupon math, shipping thresholds, order number generation, seller order state transitions, parent order aggregate status derivation.
+  - `commerce.service.ts` & `commerce.controller.ts`: MongoDB-backed cart, coupon validation, checkout quotes (PIN/state serviceability & shipping), transactional idempotent multi-seller order splitting, atomic inventory reservations, development-only payment simulator (`ENABLE_PAYMENT_SIMULATOR`, blocked in production), buyer/seller/admin order management, isolated seller cancellation, and reservation expiry.
+  - `expire-reservations.ts`: Manual CLI cleanup (`pnpm inventory:expire-reservations`).
+  - Live-test fixes caught and resolved on MongoDB Atlas (`skinfinity_test`): `Notification` & `OutboxEvent` schema field alignment, unique pending `providerPaymentId` for sparse compound index `uq_payments_provider_pid`, and `ordered: true` for multi-doc `create()` in Mongoose 8 transactions.
+- **Frontends**:
+  - Buyer (`apps/buyer`): `/cart`, `/checkout`, `/checkout/payment/:orderId`, `/order-confirmation/:id`, `/account/orders`, `/account/orders/:id`.
+  - Seller (`apps/seller`): `/orders`, `/orders/new`, `/orders/accepted`, `/orders/packing`, `/orders/cancelled`, `/orders/:id`.
+  - Admin (`apps/admin`): `/orders`, `/orders/:id`, `/inventory/reservations`.
+- **Verification**:
+  - `pnpm build`: 9/9 packages passed.
+  - `pnpm typecheck`: 14/14 tasks passed.
+  - `pnpm lint`: 0 errors across 9 packages.
+  - `pnpm test`: 14/14 tasks passed (`@marketplace/api` 10/10 suites, 53/53 tests; `@marketplace/utilities` 3/3 tests).
+  - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
+  - Live Atlas `commerce-live.integration.spec.ts` (`skinfinity_test`): 2/2 passed (concurrent last-unit race prevention + full multi-seller checkout, idempotency, payment simulation, isolated cancellation, seller ownership isolation).
+- **Status**: Phase 10 complete (development test payments only; **no real money collected**). Ready for **Phase 11** when requested.

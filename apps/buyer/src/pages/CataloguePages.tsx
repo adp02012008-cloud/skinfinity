@@ -89,7 +89,7 @@ export function ProductDetailPage() {
           </form>
           {pinStatus ? <p className="text-xs text-slate-600">{pinStatus}</p> : null}
           <div className="flex gap-3 pt-2">
-            <Button disabled>Add to Cart (Phase 10)</Button>
+            <Link to="/cart"><Button>Go to Cart</Button></Link>
             <Button variant="outline" disabled>Save to Wishlist</Button>
           </div>
         </div>

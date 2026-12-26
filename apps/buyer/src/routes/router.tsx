@@ -7,6 +7,14 @@ import {
   ProductDetailPage,
   SearchPage,
 } from '../pages/CataloguePages';
+import {
+  BuyerOrderDetailPage,
+  BuyerOrdersPage,
+  CartPage,
+  CheckoutPage,
+  CheckoutPaymentPage,
+  OrderConfirmationPage,
+} from '../pages/CommercePages';
 import { HomePage, PlaceholderPage } from '../pages/Pages';
 import { useAuthStore } from '../stores/authStore';
 
@@ -33,7 +41,14 @@ export const router = createBrowserRouter([
       { path: 'search', element: <SearchPage /> },
       { path: 'offers', element: <CatalogueSectionPage title="Offers & Promotions" description="Active administrator-configured deals and promotions." emptyTitle="No active promotions" emptyDescription="No fake discounts or countdown timers are displayed." /> },
       { path: 'store/:sellerSlug', element: <CatalogueSectionPage title="Seller Storefront" description="Public approved seller storefront." emptyTitle="Storefront unavailable" emptyDescription="Powered by GET /api/v1/sellers/:slug." /> },
-      { path: 'cart', element: <CatalogueSectionPage title="Shopping Cart" badge="Phase 10" description="MongoDB-backed multi-seller shopping cart." emptyTitle="Cart engine opens in Phase 10" emptyDescription="No fabricated cart items or totals are shown." /> },
+      { path: 'cart', element: <CartPage /> },
+      { path: 'checkout', element: <ProtectedBuyerRoute><CheckoutPage /></ProtectedBuyerRoute> },
+      { path: 'checkout/address', element: <ProtectedBuyerRoute><CheckoutPage /></ProtectedBuyerRoute> },
+      { path: 'checkout/review', element: <ProtectedBuyerRoute><CheckoutPage /></ProtectedBuyerRoute> },
+      { path: 'checkout/payment/:orderId', element: <ProtectedBuyerRoute><CheckoutPaymentPage /></ProtectedBuyerRoute> },
+      { path: 'order-confirmation/:id', element: <ProtectedBuyerRoute><OrderConfirmationPage /></ProtectedBuyerRoute> },
+      { path: 'account/orders', element: <ProtectedBuyerRoute><BuyerOrdersPage /></ProtectedBuyerRoute> },
+      { path: 'account/orders/:id', element: <ProtectedBuyerRoute><BuyerOrderDetailPage /></ProtectedBuyerRoute> },
       { path: 'login', element: <BuyerLoginPage /> },
       { path: 'register', element: <BuyerRegisterPage /> },
       { path: 'wishlist', element: <ProtectedBuyerRoute><CatalogueSectionPage title="Wishlist" description="Your saved products stored in MongoDB." emptyTitle="Your wishlist is empty" emptyDescription="Powered by GET/POST/DELETE /api/v1/wishlist." /></ProtectedBuyerRoute> },

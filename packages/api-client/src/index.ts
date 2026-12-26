@@ -1,8 +1,14 @@
 import type {
   ApiErrorEnvelope,
   ApiErrorResponse,
+  Cart,
+  CheckoutQuote,
+  CheckoutSession,
+  CouponResult,
   HealthResponse,
+  Order,
   ReadinessResponse,
+  SimulatedPaymentOutcome,
 } from '@marketplace/shared-types';
 
 export class ApiClientError extends Error {
@@ -43,6 +49,31 @@ export interface ApiClient {
   request<T>(path: string, init?: ApiRequestOptions): Promise<T>;
   getHealth(): Promise<HealthResponse>;
   getReadiness(): Promise<ReadinessResponse>;
+  getCart(headers?: Record<string, string>): Promise<Cart>;
+  addCartItem(body: { listingId: string; quantity: number }, headers?: Record<string, string>): Promise<Cart>;
+  updateCartItem(listingId: string, body: { quantity: number }, headers?: Record<string, string>): Promise<Cart>;
+  removeCartItem(listingId: string, headers?: Record<string, string>): Promise<Cart>;
+  applyCartCoupon(body: { code: string }, headers?: Record<string, string>): Promise<CouponResult>;
+  removeCartCoupon(headers?: Record<string, string>): Promise<{ removed: boolean }>;
+  createCheckoutQuote(
+    body: {
+      addressId: string;
+      selectedListingIds?: string[];
+      couponCode?: string;
+      buyNowItem?: { listingId: string; quantity: number };
+    },
+    headers?: Record<string, string>,
+  ): Promise<CheckoutQuote>;
+  getCheckoutSession(id: string, headers?: Record<string, string>): Promise<CheckoutSession>;
+  placeOrder(body: { sessionId: string }, idempotencyKey: string, headers?: Record<string, string>): Promise<Order>;
+  listOrders(query?: { page?: number; limit?: number; status?: string }, headers?: Record<string, string>): Promise<{ items: Order[]; total: number; page: number; limit: number; totalPages: number }>;
+  getOrder(id: string, headers?: Record<string, string>): Promise<Order>;
+  cancelOrder(id: string, body: { reason: string }, headers?: Record<string, string>): Promise<Order>;
+  simulatePayment(
+    orderId: string,
+    body: { outcome: SimulatedPaymentOutcome },
+    headers?: Record<string, string>,
+  ): Promise<{ order: Order; paymentStatus: string; attemptStatus: string; isSimulated: true }>;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -147,5 +178,34 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     request,
     getHealth: () => request<HealthResponse>('/health', { method: 'GET' }),
     getReadiness: () => request<ReadinessResponse>('/health/ready', { method: 'GET' }),
+    getCart: (headers) => request<Cart>('/cart', { method: 'GET', headers }),
+    addCartItem: (body, headers) =>
+      request<Cart>('/cart/items', { method: 'POST', body: JSON.stringify(body), headers }),
+    updateCartItem: (listingId, body, headers) =>
+      request<Cart>(`/cart/items/${listingId}`, { method: 'PATCH', body: JSON.stringify(body), headers }),
+    removeCartItem: (listingId, headers) =>
+      request<Cart>(`/cart/items/${listingId}`, { method: 'DELETE', headers }),
+    applyCartCoupon: (body, headers) =>
+      request<CouponResult>('/cart/coupon', { method: 'POST', body: JSON.stringify(body), headers }),
+    removeCartCoupon: (headers) =>
+      request<{ removed: boolean }>('/cart/coupon', { method: 'DELETE', headers }),
+    createCheckoutQuote: (body, headers) =>
+      request<CheckoutQuote>('/checkout/quote', { method: 'POST', body: JSON.stringify(body), headers }),
+    getCheckoutSession: (id, headers) =>
+      request<CheckoutSession>(`/checkout/sessions/${id}`, { method: 'GET', headers }),
+    placeOrder: (body, idempotencyKey, headers) =>
+      request<Order>('/checkout', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: { ...headers, 'Idempotency-Key': idempotencyKey },
+      }),
+    listOrders: (query, headers) =>
+      request('/orders', { method: 'GET', query, headers }),
+    getOrder: (id, headers) =>
+      request<Order>(`/orders/${id}`, { method: 'GET', headers }),
+    cancelOrder: (id, body, headers) =>
+      request<Order>(`/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify(body), headers }),
+    simulatePayment: (orderId, body, headers) =>
+      request(`/dev/payments/${orderId}/simulate`, { method: 'POST', body: JSON.stringify(body), headers }),
   };
 }

@@ -108,3 +108,65 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type SellerRegisterInput = z.infer<typeof sellerRegisterSchema>;
 export type AddressInput = z.infer<typeof addressSchema>;
+
+// --- Phase 10: Commerce Engine Validation ---
+
+export const addToCartSchema = z.object({
+  listingId: z.string().trim().min(12, 'Valid listing ID is required'),
+  quantity: z.coerce.number().int().min(1, 'Minimum quantity is 1').max(20, 'Maximum 20 units per item'),
+});
+
+export const updateCartItemSchema = z.object({
+  quantity: z.coerce.number().int().min(1, 'Minimum quantity is 1').max(20, 'Maximum 20 units per item'),
+});
+
+export const applyCouponSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .min(2, 'Enter a valid coupon code')
+    .max(40, 'Coupon code is too long'),
+});
+
+export const checkoutQuoteSchema = z.object({
+  addressId: z.string().trim().min(12, 'Select a delivery address'),
+  selectedListingIds: z.array(z.string().trim().min(12)).optional(),
+  couponCode: z.string().trim().toUpperCase().max(40).optional(),
+  buyNowItem: z
+    .object({
+      listingId: z.string().trim().min(12),
+      quantity: z.coerce.number().int().min(1).max(20),
+    })
+    .optional(),
+});
+
+export const placeOrderSchema = z.object({
+  sessionId: z.string().trim().min(12, 'Valid checkout session ID is required'),
+});
+
+export const cancelOrderSchema = z.object({
+  reason: z.string().trim().min(3, 'Provide a brief cancellation reason').max(500),
+});
+
+export const sellerRejectOrderSchema = z.object({
+  reason: z.string().trim().min(3, 'Provide a rejection reason').max(500),
+});
+
+export const simulatePaymentSchema = z.object({
+  outcome: z.enum([
+    'SIMULATED_SUCCESS',
+    'SIMULATED_FAILURE',
+    'SIMULATED_PENDING',
+    'SIMULATED_TIMEOUT',
+  ]),
+});
+
+export type AddToCartInput = z.infer<typeof addToCartSchema>;
+export type UpdateCartItemInput = z.infer<typeof updateCartItemSchema>;
+export type ApplyCouponInput = z.infer<typeof applyCouponSchema>;
+export type CheckoutQuoteInput = z.infer<typeof checkoutQuoteSchema>;
+export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
+export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;
+export type SellerRejectOrderInput = z.infer<typeof sellerRejectOrderSchema>;
+export type SimulatePaymentInput = z.infer<typeof simulatePaymentSchema>;

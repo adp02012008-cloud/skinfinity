@@ -119,3 +119,262 @@ export interface ApiErrorResponse {
   timestamp?: string;
   path?: string;
 }
+
+// --- Phase 10: Commerce Engine Shared Contracts ---
+
+export type OrderStatus =
+  | 'PENDING_PAYMENT'
+  | 'CONFIRMED'
+  | 'PARTIALLY_FULFILLED'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'PARTIALLY_CANCELLED';
+
+export type SellerOrderStatus =
+  | 'PENDING_PAYMENT'
+  | 'CONFIRMED'
+  | 'ACCEPTED'
+  | 'PACKING'
+  | 'READY_TO_SHIP'
+  | 'SHIPPED'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export type PaymentStatus =
+  | 'PENDING'
+  | 'AUTHORIZED'
+  | 'CAPTURED'
+  | 'PARTIALLY_REFUNDED'
+  | 'REFUNDED'
+  | 'FAILED';
+
+export type SimulatedPaymentOutcome =
+  | 'SIMULATED_SUCCESS'
+  | 'SIMULATED_FAILURE'
+  | 'SIMULATED_PENDING'
+  | 'SIMULATED_TIMEOUT';
+
+export type InventoryReservationStatus =
+  | 'ACTIVE'
+  | 'CONFIRMED'
+  | 'RELEASED'
+  | 'EXPIRED'
+  | 'CANCELLED';
+
+export interface CheckoutAddress {
+  id: string;
+  recipientName: string;
+  phone: string;
+  addressLine1: string;
+  addressLine2?: string;
+  landmark?: string;
+  city: string;
+  district?: string;
+  state: string;
+  pinCode: string;
+  country: string;
+  addressType: 'HOME' | 'WORK' | 'OTHER';
+  isDefault: boolean;
+}
+
+export interface CartItem {
+  listingId: string;
+  productId: string;
+  variantId: string | null;
+  sellerId: string;
+  sellerName: string;
+  sellerSlug?: string;
+  productTitle: string;
+  productSlug: string;
+  imageUrl?: string | null;
+  variantLabel?: string | null;
+  sellerSku?: string;
+  quantity: number;
+  unitSellingPricePaise: number;
+  unitMrpPaise: number;
+  lineSubtotalPaise: number;
+  availableQuantity: number;
+  isEligible: boolean;
+  unavailableReason?: string;
+  currency: string;
+  addedAt: string;
+}
+
+export interface CartSellerGroup {
+  sellerId: string;
+  sellerName: string;
+  sellerSlug?: string;
+  items: CartItem[];
+  subtotalPaise: number;
+  eligibleItemCount: number;
+}
+
+export interface CouponResult {
+  code: string;
+  discountType: 'PERCENTAGE' | 'FIXED';
+  discountValue: number;
+  discountAmountPaise: number;
+  eligibleSubtotalPaise: number;
+  fundingSource: 'MARKETPLACE' | 'SELLER';
+  valid: boolean;
+  message?: string;
+}
+
+export interface CartSummary {
+  itemCount: number;
+  eligibleItemCount: number;
+  subtotalPaise: number;
+  discountPaise: number;
+  estimatedTotalPaise: number;
+  currency: string;
+}
+
+export interface Cart {
+  id: string | null;
+  buyerId: string;
+  items: CartItem[];
+  sellerGroups: CartSellerGroup[];
+  appliedCoupon: CouponResult | null;
+  summary: CartSummary;
+}
+
+export interface SellerOrderGroup {
+  sellerId: string;
+  sellerName: string;
+  serviceable: boolean;
+  serviceabilityMessage?: string;
+  estimatedMinDays: number | null;
+  estimatedMaxDays: number | null;
+  items: CartItem[];
+  subtotalPaise: number;
+  allocatedDiscountPaise: number;
+  shippingPaise: number;
+  taxPaise: number;
+  totalPaise: number;
+}
+
+export interface CheckoutQuote {
+  sessionId: string;
+  status: string;
+  expiresAt: string;
+  currency: string;
+  address: CheckoutAddress;
+  sellerGroups: SellerOrderGroup[];
+  appliedCoupon: CouponResult | null;
+  subtotalPaise: number;
+  discountPaise: number;
+  shippingPaise: number;
+  taxPaise: number;
+  grandTotalPaise: number;
+  hasUnserviceableItems: boolean;
+  hasUnavailableItems: boolean;
+  taxPolicyNote: string;
+}
+
+export interface CheckoutSession {
+  id: string;
+  buyerId: string;
+  status: string;
+  expiresAt: string;
+  orderId?: string;
+  pricingSnapshot: Record<string, unknown>;
+  addressSnapshot: Record<string, unknown>;
+  cartSnapshot: Record<string, unknown>;
+}
+
+export interface OrderItemSnapshot {
+  listingId: string;
+  productId: string;
+  variantId: string | null;
+  sellerId: string;
+  sellerName: string;
+  productTitle: string;
+  productSlug?: string;
+  imageUrl?: string | null;
+  variantLabel?: string | null;
+  sellerSku?: string;
+  quantity: number;
+  unitSellingPricePaise: number;
+  unitMrpPaise: number;
+  lineSubtotalPaise: number;
+  allocatedDiscountPaise: number;
+  taxPaise: number;
+  lineTotalPaise: number;
+  returnWindowDays?: number;
+}
+
+export interface SellerOrder {
+  id: string;
+  parentOrderId: string;
+  sellerOrderNumber: string;
+  sellerId: string;
+  sellerName?: string;
+  buyerId: string;
+  itemSnapshots: OrderItemSnapshot[];
+  subtotalPaise: number;
+  allocatedDiscountPaise: number;
+  shippingPaise: number;
+  taxPaise: number;
+  commissionPaise?: number;
+  commissionBasisPoints?: number;
+  sellerPayablePaise?: number;
+  currency: string;
+  orderStatus: SellerOrderStatus;
+  paymentStatus?: PaymentStatus;
+  deliveryAddressSnapshot?: Record<string, unknown>;
+  cancellationReason?: string;
+  cancelledAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrderHistoryEvent {
+  id: string;
+  entityType: 'ORDER' | 'SELLER_ORDER';
+  entityId: string;
+  previousStatus?: string;
+  newStatus: string;
+  changedBy?: string;
+  reason?: string;
+  createdAt: string;
+}
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  buyerId: string;
+  contactSnapshot: Record<string, unknown>;
+  deliveryAddressSnapshot: Record<string, unknown>;
+  itemSnapshots: OrderItemSnapshot[];
+  currency: string;
+  subtotalPaise: number;
+  discountPaise: number;
+  shippingPaise: number;
+  taxPaise: number;
+  grandTotalPaise: number;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  isSimulatedOrder?: boolean;
+  sellerOrders?: SellerOrder[];
+  history?: OrderHistoryEvent[];
+  cancellationReason?: string;
+  cancelledAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventoryReservation {
+  id: string;
+  reservationKey: string;
+  buyerId: string;
+  checkoutSessionId?: string;
+  orderId?: string;
+  sellerId: string;
+  listingId: string;
+  reservedQuantity: number;
+  status: InventoryReservationStatus;
+  expiresAt: string;
+  releasedAt?: string;
+  confirmedAt?: string;
+  createdAt: string;
+}

@@ -2,9 +2,9 @@ import './config/load-env';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
-import express from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
@@ -13,7 +13,7 @@ import { resolveAllowedCorsOrigins, type AppEnv } from './config/env.validation'
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   const configService = app.get<ConfigService<AppEnv, true>>(ConfigService);
   const appName = configService.get('APP_NAME', { infer: true });
@@ -31,8 +31,8 @@ async function bootstrap(): Promise<void> {
   });
 
   app.use(cookieParser());
-  app.use(express.json({ limit: `${maxBodyMb}mb` }));
-  app.use(express.urlencoded({ extended: true, limit: `${maxBodyMb}mb` }));
+  app.useBodyParser('json', { limit: `${maxBodyMb}mb` });
+  app.useBodyParser('urlencoded', { extended: true, limit: `${maxBodyMb}mb` });
 
   app.use(
     helmet({

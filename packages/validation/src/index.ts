@@ -252,3 +252,53 @@ export type CreateShipmentInput = z.infer<typeof createShipmentSchema>;
 export type TrackingEventInput = z.infer<typeof trackingEventSchema>;
 export type ReportDeliveryFailureInput = z.infer<typeof reportDeliveryFailureSchema>;
 export type ReportDeliveryIssueInput = z.infer<typeof reportDeliveryIssueSchema>;
+
+// --- Phase 13: Returns, Support & Disputes Validation ---
+
+export const createReturnSchema = z.object({
+  sellerOrderId: z.string().trim().min(12),
+  itemRef: z.string().trim().min(4),
+  quantity: z.coerce.number().int().min(1).max(100),
+  reason: z.string().trim().min(3).max(160),
+  description: z.string().trim().max(1000).optional(),
+});
+
+export const inspectReturnSchema = z.object({
+  receivedQuantity: z.coerce.number().int().min(0).max(100),
+  sellableQuantity: z.coerce.number().int().min(0).max(100),
+  unsellableQuantity: z.coerce.number().int().min(0).max(100),
+  inspectionOutcome: z.enum([
+    'SELLABLE',
+    'OPENED_BUT_SELLABLE',
+    'DAMAGED',
+    'DEFECTIVE',
+    'WRONG_ITEM_RETURNED',
+    'MISSING_ITEM',
+    'UNSELLABLE',
+    'REQUIRES_ADMIN_REVIEW',
+  ]),
+  notes: z.string().trim().max(600).optional(),
+});
+
+export const createSupportTicketSchema = z.object({
+  category: z.string().trim().min(2).max(80),
+  subject: z.string().trim().min(3).max(200),
+  description: z.string().trim().min(5).max(3000),
+  orderId: z.string().trim().min(12).optional(),
+});
+
+export const createSupportMessageSchema = z.object({
+  content: z.string().trim().min(1).max(3000),
+});
+
+export const createDisputeSchema = z.object({
+  sellerOrderId: z.string().trim().min(12),
+  category: z.string().trim().min(2).max(100),
+  description: z.string().trim().min(5).max(2000),
+});
+
+export type CreateReturnInput = z.infer<typeof createReturnSchema>;
+export type InspectReturnInput = z.infer<typeof inspectReturnSchema>;
+export type CreateSupportTicketInput = z.infer<typeof createSupportTicketSchema>;
+export type CreateSupportMessageInput = z.infer<typeof createSupportMessageSchema>;
+export type CreateDisputeInput = z.infer<typeof createDisputeSchema>;

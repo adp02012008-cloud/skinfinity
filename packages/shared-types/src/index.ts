@@ -581,3 +581,91 @@ export interface DeliveryDashboardMetrics {
   disputedDeliveries: number;
   returnToOrigin: number;
 }
+
+// --- Phase 13: Returns, Support Tickets & Disputes Contracts ---
+
+export type ReturnStatus =
+  | 'REQUESTED'
+  | 'UNDER_REVIEW'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'PICKUP_SCHEDULED'
+  | 'RECEIVED'
+  | 'INSPECTED'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export type SupportTicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_USER' | 'RESOLVED' | 'CLOSED';
+
+export type DisputeStatus = 'OPEN' | 'IN_REVIEW' | 'AWAITING_INFO' | 'RESOLVED' | 'CLOSED';
+
+export interface ReturnRequestSummary {
+  id: string;
+  returnNumber?: string;
+  buyerId: string;
+  sellerId?: string;
+  parentOrderId: string;
+  sellerOrderId: string;
+  itemRef: string;
+  quantity: number;
+  approvedQuantity?: number;
+  receivedQuantity?: number;
+  sellableQuantity?: number;
+  unsellableQuantity?: number;
+  inspectionOutcome?: string;
+  restocked?: boolean;
+  reason: string;
+  description?: string;
+  status: ReturnStatus;
+  pickupScheduledAt?: string;
+  reverseCourierName?: string;
+  reverseTrackingNumber?: string;
+  resolutionDetails?: string;
+  requestedAt: string;
+  reviewedAt?: string;
+  receivedAt?: string;
+  inspectedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupportMessageSummary {
+  id: string;
+  ticketId: string;
+  senderId: string;
+  content: string;
+  isInternalNote: boolean;
+  createdAt: string;
+}
+
+export interface SupportTicketSummary {
+  id: string;
+  ticketNumber: string;
+  createdByUserId: string;
+  contextRole: 'BUYER' | 'SELLER';
+  orderId?: string;
+  category: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  subject: string;
+  description: string;
+  assignedAdminId?: string;
+  status: SupportTicketStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DisputeSummary {
+  id: string;
+  disputeNumber: string;
+  buyerId: string;
+  sellerId: string;
+  sellerOrderId: string;
+  category: string;
+  description: string;
+  assignedAdminId?: string;
+  status: DisputeStatus;
+  resolution?: string;
+  resolvedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}

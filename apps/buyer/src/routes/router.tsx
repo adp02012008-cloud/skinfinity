@@ -16,6 +16,7 @@ import {
   OrderConfirmationPage,
 } from '../pages/CommercePages';
 import { HomePage, PlaceholderPage } from '../pages/Pages';
+import { BuyerRefundsPage, BuyerReturnsPage, BuyerSupportPage } from '../pages/ReturnsSupportPages';
 import { OrderTrackingPage } from '../pages/TrackingPage';
 import { useAuthStore } from '../stores/authStore';
 
@@ -51,6 +52,9 @@ export const router = createBrowserRouter([
       { path: 'account/orders', element: <ProtectedBuyerRoute><BuyerOrdersPage /></ProtectedBuyerRoute> },
       { path: 'account/orders/:id', element: <ProtectedBuyerRoute><BuyerOrderDetailPage /></ProtectedBuyerRoute> },
       { path: 'account/orders/:id/track', element: <ProtectedBuyerRoute><OrderTrackingPage /></ProtectedBuyerRoute> },
+      { path: 'account/returns', element: <ProtectedBuyerRoute><BuyerReturnsPage /></ProtectedBuyerRoute> },
+      { path: 'account/refunds', element: <ProtectedBuyerRoute><BuyerRefundsPage /></ProtectedBuyerRoute> },
+      { path: 'account/support', element: <ProtectedBuyerRoute><BuyerSupportPage /></ProtectedBuyerRoute> },
       { path: 'login', element: <BuyerLoginPage /> },
       { path: 'register', element: <BuyerRegisterPage /> },
       { path: 'wishlist', element: <ProtectedBuyerRoute><CatalogueSectionPage title="Wishlist" description="Your saved products stored in MongoDB." emptyTitle="Your wishlist is empty" emptyDescription="Powered by GET/POST/DELETE /api/v1/wishlist." /></ProtectedBuyerRoute> },

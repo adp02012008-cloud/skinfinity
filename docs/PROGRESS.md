@@ -104,3 +104,23 @@
   - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
   - Live Atlas `shipping-live.integration.spec.ts` (`skinfinity_test`): 1/1 suite, 2/2 tests passed (concurrent partial shipment race + full multi-seller delivery/failure/reattempt/buyer confirmation/ownership isolation).
 - **Status**: Phase 12 complete (**₹0 budget**, no paid courier/tracking/SMS services, no real payouts). Ready for **Phase 13** when requested.
+
+
+## Phase 13 — Returns, Reverse Logistics, Refunds, Customer Support & Disputes (Completed)
+
+- **Schema extended**: `ReturnRequest` (`returnNumber`, `sellerId`, `receivedAt`, `inspectedAt`, `receivedQuantity`, `sellableQuantity`, `unsellableQuantity`, `inspectionOutcome`, `restocked`, `pickupScheduledAt`, `reverseCourierName`, `reverseTrackingNumber`).
+- **Shared packages**: Added returns, support ticket/message, and dispute contracts (`packages/shared-types`) and Zod schemas (`packages/validation`).
+- **Backend (`apps/api/src/modules/returns/`)**: `returns-rules.ts`, `returns-support.service.ts`, `returns-support.controller.ts`, `returns-support.module.ts`.
+  - Live-test fix: Serialized concurrent return requests by locking the shared `SellerOrder` document inside the transaction (`findOneAndUpdate`) to prevent MongoDB snapshot-isolation write skew.
+- **Frontends**:
+  - Buyer (`apps/buyer`): `/account/returns`, `/account/refunds`, `/account/support`.
+  - Seller (`apps/seller`): `/returns`, `/support`.
+  - Admin (`apps/admin`): `/returns`, `/support`, `/disputes`.
+- **Verification**:
+  - `pnpm build`: 9/9 packages passed.
+  - `pnpm typecheck`: 14/14 tasks passed.
+  - `pnpm lint`: 0 errors across 9 packages.
+  - `pnpm test`: 14/14 tasks passed (`@marketplace/api`: 13/13 suites, 68/68 tests; `@marketplace/utilities`: 3/3 tests).
+  - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
+  - Live Atlas `returns-support-live.integration.spec.ts` (`skinfinity_test`): 1/1 suite, 2/2 tests passed (concurrent `2+2` on `3` units write-skew blocked, sellable-only restock `7+1=8`, duplicate inspection blocked, internal note hidden from buyer/seller, dispute resolution).
+- **Status**: Phase 13 complete (**₹0 budget**, no paid support/courier/SMS/email services, no real money refunded or transferred). Ready for **Phase 14** when requested.

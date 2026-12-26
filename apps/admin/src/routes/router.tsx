@@ -5,6 +5,7 @@ import { CommissionRulesPage } from '../pages/CommissionRulesPage';
 import { AdminDeliveryPage } from '../pages/DeliveryPages';
 import { AdminLedgerPage, AdminPaymentsPage, AdminRefundsPage, AdminSettlementsPage } from '../pages/FinancePages';
 import { AdminOrderDetailPage, AdminOrdersPage, AdminReservationsPage } from '../pages/OrdersPages';
+import { AdminDisputesPage, AdminReturnsPage, AdminSupportPage } from '../pages/ReturnsSupportPages';
 import { AdminDashboardPage, AdminPlaceholderPage } from '../pages/Pages';
 import { useAdminAuthStore } from '../stores/authStore';
 
@@ -39,7 +40,9 @@ export const router = createBrowserRouter([
       { path: 'inventory/reservations', element: <ProtectedAdminRoute><AdminReservationsPage /></ProtectedAdminRoute> },
       { path: 'delivery', element: <ProtectedAdminRoute><AdminDeliveryPage /></ProtectedAdminRoute> },
       { path: 'delivery/shipments', element: <ProtectedAdminRoute><AdminDeliveryPage /></ProtectedAdminRoute> },
-      { path: 'returns', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Returns & Refunds (Phase 13)" description="Return and refund moderation opens in Phase 13." /></ProtectedAdminRoute> },
+      { path: 'returns', element: <ProtectedAdminRoute><AdminReturnsPage /></ProtectedAdminRoute> },
+      { path: 'support', element: <ProtectedAdminRoute><AdminSupportPage /></ProtectedAdminRoute> },
+      { path: 'disputes', element: <ProtectedAdminRoute><AdminDisputesPage /></ProtectedAdminRoute> },
       { path: 'finance/commissions', element: <ProtectedAdminRoute><CommissionRulesPage /></ProtectedAdminRoute> },
       { path: 'finance/payments', element: <ProtectedAdminRoute><AdminPaymentsPage /></ProtectedAdminRoute> },
       { path: 'finance/ledger', element: <ProtectedAdminRoute><AdminLedgerPage /></ProtectedAdminRoute> },

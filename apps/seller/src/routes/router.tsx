@@ -4,6 +4,7 @@ import { SellerLoginPage, SellerStatusPage } from '../pages/AuthPages';
 import { SellerEarningsPage, SellerLedgerPage, SellerSettlementsPage } from '../pages/FinancePages';
 import { OnboardingPage } from '../pages/OnboardingPage';
 import { SellerOrderDetailPage, SellerOrdersPage } from '../pages/OrdersPages';
+import { SellerReturnsPage, SellerSupportPage } from '../pages/ReturnsSupportPages';
 import { SellerShipmentDetailPage, SellerShipmentsPage } from '../pages/ShipmentsPages';
 import { DashboardPage } from '../pages/Pages';
 import { AddProductPage, SellerSectionPage } from '../pages/ProductsPages';
@@ -117,20 +118,7 @@ export const router = createBrowserRouter([
       { path: 'shipments/delivered', element: <ProtectedSellerRoute><SellerShipmentsPage statusFilter="DELIVERED" /></ProtectedSellerRoute> },
       { path: 'shipments/rto', element: <ProtectedSellerRoute><SellerShipmentsPage statusFilter="RETURNED" /></ProtectedSellerRoute> },
       { path: 'shipments/:id', element: <ProtectedSellerRoute><SellerShipmentDetailPage /></ProtectedSellerRoute> },
-      {
-        path: 'returns',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Returns"
-              badge="Phase 13"
-              description="Review item-level return requests and refund statuses."
-              emptyTitle="Returns workflow opens in Phase 13"
-              emptyDescription="No return requests exist yet."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
+      { path: 'returns', element: <ProtectedSellerRoute><SellerReturnsPage /></ProtectedSellerRoute> },
       { path: 'finance/earnings', element: <ProtectedSellerRoute><SellerEarningsPage /></ProtectedSellerRoute> },
       { path: 'finance/commission', element: <ProtectedSellerRoute><SellerEarningsPage /></ProtectedSellerRoute> },
       { path: 'finance/ledger', element: <ProtectedSellerRoute><SellerLedgerPage /></ProtectedSellerRoute> },
@@ -200,20 +188,7 @@ export const router = createBrowserRouter([
           </ProtectedSellerRoute>
         ),
       },
-      {
-        path: 'support',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Support"
-              badge="Phase 13"
-              description="Seller support tickets and dispute resolution."
-              emptyTitle="Support portal opens in Phase 13"
-              emptyDescription="Contact Skinfinity admin for urgent issues during development."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
+      { path: 'support', element: <ProtectedSellerRoute><SellerSupportPage /></ProtectedSellerRoute> },
     ],
   },
 ]);

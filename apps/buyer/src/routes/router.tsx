@@ -1,3 +1,4 @@
+import { RouteErrorBoundary } from '@marketplace/ui';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { BuyerLayout } from '../layouts/BuyerLayout';
 import { BuyerLoginPage, BuyerRegisterPage } from '../pages/AuthPages';
@@ -15,6 +16,7 @@ import {
   CheckoutPaymentPage,
   OrderConfirmationPage,
 } from '../pages/CommercePages';
+import { BuyerNotificationsPage } from '../pages/NotificationsPage';
 import { HomePage, PlaceholderPage } from '../pages/Pages';
 import { BuyerRefundsPage, BuyerReturnsPage, BuyerSupportPage } from '../pages/ReturnsSupportPages';
 import { OrderTrackingPage } from '../pages/TrackingPage';
@@ -31,7 +33,7 @@ function ProtectedBuyerRoute({ children }: { children: React.ReactNode }) {
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <BuyerLayout />,
+    element: <RouteErrorBoundary><BuyerLayout /></RouteErrorBoundary>,
     children: [
       { index: true, element: <HomePage /> },
       { path: 'products', element: <CatalogueSectionPage title="All Products" description="Approved products from eligible sellers on Sk infinity." emptyTitle="No approved products yet" emptyDescription="Connect MongoDB Atlas and approve seller products in Admin Portal to see live listings." /> },
@@ -63,7 +65,8 @@ export const router = createBrowserRouter([
       { path: 'account/addresses', element: <ProtectedBuyerRoute><PlaceholderPage title="Saved Addresses" description="Manage your delivery addresses." /></ProtectedBuyerRoute> },
       { path: 'account/security', element: <ProtectedBuyerRoute><PlaceholderPage title="Security" description="Change password and request account deletion." /></ProtectedBuyerRoute> },
       { path: 'account/sessions', element: <ProtectedBuyerRoute><PlaceholderPage title="Active Sessions" description="View and revoke active login sessions." /></ProtectedBuyerRoute> },
-      { path: 'notifications', element: <ProtectedBuyerRoute><CatalogueSectionPage title="Notifications" description="Your in-app MongoDB-backed notifications." emptyTitle="No notifications yet" emptyDescription="Notifications appear here for real events." /></ProtectedBuyerRoute> },
+      { path: 'notifications', element: <ProtectedBuyerRoute><BuyerNotificationsPage /></ProtectedBuyerRoute> },
+      { path: 'account/notifications', element: <ProtectedBuyerRoute><BuyerNotificationsPage /></ProtectedBuyerRoute> },
       { path: 'about', element: <InfoPolicyPage title="About Sk infinity" summary="Sk infinity is a multi-vendor e-commerce marketplace connecting independent sellers with customers across India." /> },
       { path: 'contact', element: <InfoPolicyPage title="Contact Us" summary="Official customer support contact details will be added by the marketplace owner prior to launch." /> },
       { path: 'help', element: <InfoPolicyPage title="Help Centre" summary="Guidance on browsing products, managing your account, and seller-managed delivery." /> },

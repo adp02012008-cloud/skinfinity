@@ -140,3 +140,18 @@
   - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
   - Live Atlas `jobs-live.integration.spec.ts` (`skinfinity_test`): 1/1 suite, 4/4 tests passed (concurrent claim, expired lease recovery & stale worker rejection, dead-letter & retry, outbox deduplication & scoped notifications).
 - **Status**: Phase 14 complete (**₹0 budget**, no Redis/BullMQ/paid brokers/paid email/SMS). Ready for **Phase 15** when requested.
+
+
+## Phase 15 — Design System, Responsive Tokens, Accessibility & Live Notification Centres (Completed)
+
+- **Shared UI (`packages/ui`)**: Added `DesignPrimitives.tsx` (`Skeleton`, `PageHeader`, `RouteErrorBoundary`, `NotificationList`) preserving `React.forwardRef` on `Input`.
+- **Styles (`apps/{buyer,seller,admin}/src/styles/index.css`)**: Provisional Skinfinity CSS tokens (`--sk-*`), global `:focus-visible` keyboard focus rings, `@media (prefers-reduced-motion: reduce)`, `overflow-x: hidden`, and Capacitor `.safe-top` / `.safe-bottom` utilities.
+- **Live Notification Centres**: Wired `/notifications` in all three portals (`buyer`, `seller`, `admin`) to `GET /api/v1/notifications` with mark-read & mark-all-read (`refetchIntervalInBackground: false`).
+- **Error Boundaries**: Wrapped all three routers in `RouteErrorBoundary`.
+- **Measured Vite Bundles**: Buyer `450.93 kB` (`135.41 kB` gzip), Seller `437.02 kB` (`132.52 kB` gzip), Admin `441.25 kB` (`132.41 kB` gzip).
+- **Verification**:
+  - `pnpm build`: 9/9 packages passed.
+  - `pnpm typecheck`: 14/14 tasks passed.
+  - `pnpm lint`: 0 errors across 9 packages.
+  - `pnpm test`: 14/14 tasks passed (`@marketplace/api`: 14/14 suites, 71/71 tests; `@marketplace/utilities`: 3/3 tests).
+- **Status**: Phase 15 complete (**₹0 budget**, no paid templates/fonts/tools). Ready for **Phase 16** (comprehensive QA & Playwright browser testing) when requested.

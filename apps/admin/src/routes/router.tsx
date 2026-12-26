@@ -1,9 +1,11 @@
+import { RouteErrorBoundary } from '@marketplace/ui';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { AdminLoginPage } from '../pages/AuthPages';
 import { CommissionRulesPage } from '../pages/CommissionRulesPage';
 import { AdminDeliveryPage } from '../pages/DeliveryPages';
 import { AdminLedgerPage, AdminPaymentsPage, AdminRefundsPage, AdminSettlementsPage } from '../pages/FinancePages';
+import { AdminNotificationsPage } from '../pages/NotificationsPage';
 import { AdminOrderDetailPage, AdminOrdersPage, AdminReservationsPage } from '../pages/OrdersPages';
 import { AdminDisputesPage, AdminReturnsPage, AdminSupportPage } from '../pages/ReturnsSupportPages';
 import { AdminSystemJobsPage } from '../pages/SystemJobsPage';
@@ -22,7 +24,7 @@ function ProtectedAdminRoute({ children }: { children: React.ReactNode }) {
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <AdminLayout />,
+    element: <RouteErrorBoundary><AdminLayout /></RouteErrorBoundary>,
     children: [
       { index: true, element: <Navigate to="/login" replace /> },
       { path: 'login', element: <AdminLoginPage /> },
@@ -57,7 +59,7 @@ export const router = createBrowserRouter([
       { path: 'audit-logs', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Audit Logs" description="Read-only sensitive action history via GET /api/v1/admin/audit-logs." /></ProtectedAdminRoute> },
       { path: 'system/jobs', element: <ProtectedAdminRoute><AdminSystemJobsPage /></ProtectedAdminRoute> },
       { path: 'system/dead-letter', element: <ProtectedAdminRoute><AdminSystemJobsPage /></ProtectedAdminRoute> },
-      { path: 'notifications', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Notifications" description="In-app MongoDB-backed admin notifications." /></ProtectedAdminRoute> },
+      { path: 'notifications', element: <ProtectedAdminRoute><AdminNotificationsPage /></ProtectedAdminRoute> },
       { path: 'settings', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketplace Settings" description="Non-secret marketplace settings (secret-like keys blocked)." /></ProtectedAdminRoute> },
     ],
   },

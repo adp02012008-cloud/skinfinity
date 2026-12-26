@@ -1,7 +1,9 @@
+import { RouteErrorBoundary } from '@marketplace/ui';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { SellerLayout } from '../layouts/SellerLayout';
 import { SellerLoginPage, SellerStatusPage } from '../pages/AuthPages';
 import { SellerEarningsPage, SellerLedgerPage, SellerSettlementsPage } from '../pages/FinancePages';
+import { SellerNotificationsPage } from '../pages/NotificationsPage';
 import { OnboardingPage } from '../pages/OnboardingPage';
 import { SellerOrderDetailPage, SellerOrdersPage } from '../pages/OrdersPages';
 import { SellerReturnsPage, SellerSupportPage } from '../pages/ReturnsSupportPages';
@@ -28,7 +30,7 @@ function ProtectedSellerRoute({ children }: { children: React.ReactNode }) {
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <SellerLayout />,
+    element: <RouteErrorBoundary><SellerLayout /></RouteErrorBoundary>,
     children: [
       { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: 'login', element: <SellerLoginPage /> },
@@ -175,19 +177,7 @@ export const router = createBrowserRouter([
           </ProtectedSellerRoute>
         ),
       },
-      {
-        path: 'notifications',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Notifications"
-              description="MongoDB-backed in-app notifications for seller verification and products."
-              emptyTitle="You're all caught up"
-              emptyDescription="Notifications are delivered via GET /api/v1/notifications."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
+      { path: 'notifications', element: <ProtectedSellerRoute><SellerNotificationsPage /></ProtectedSellerRoute> },
       { path: 'support', element: <ProtectedSellerRoute><SellerSupportPage /></ProtectedSellerRoute> },
     ],
   },

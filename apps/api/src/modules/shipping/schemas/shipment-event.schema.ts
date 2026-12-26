@@ -15,6 +15,13 @@ export class ShipmentEvent {
   @Prop({ required: true, trim: true, maxlength: 400 })
   description: string;
 
+  @Prop({
+    type: String,
+    enum: ['SELLER_REPORTED', 'BUYER_CONFIRMED', 'ADMIN_VERIFIED', 'PROVIDER_VERIFIED', 'SYSTEM_GENERATED'],
+    default: 'SELLER_REPORTED',
+  })
+  source?: string;
+
   @Prop({ type: Types.ObjectId, ref: 'User' })
   updatedBy?: Types.ObjectId;
 

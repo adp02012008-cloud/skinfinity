@@ -195,3 +195,60 @@ export const createSettlementSchema = z.object({
 export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>;
 export type CreateRefundInput = z.infer<typeof createRefundSchema>;
 export type CreateSettlementInput = z.infer<typeof createSettlementSchema>;
+
+// --- Phase 12: Seller-Managed Delivery & Shipments Validation ---
+
+export const safeTrackingUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (url) => url.startsWith('https://'),
+    'Tracking URL must use HTTPS (no javascript:, data:, or file: links)',
+  )
+  .optional()
+  .or(z.literal(''));
+
+export const createShipmentSchema = z.object({
+  shippingMethod: z.enum(['SELF_DELIVERY', 'LOCAL_DELIVERY', 'COURIER']).default('SELF_DELIVERY'),
+  courierName: z.string().trim().max(120).optional(),
+  trackingNumber: z.string().trim().max(120).optional(),
+  trackingUrl: safeTrackingUrlSchema,
+  items: z
+    .array(
+      z.object({
+        listingId: z.string().trim().min(12),
+        quantity: z.coerce.number().int().min(1).max(100),
+      }),
+    )
+    .min(1, 'Select at least one item to ship'),
+  estimatedDeliveryAt: z.string().datetime().optional(),
+});
+
+export const trackingEventSchema = z.object({
+  status: z.enum(['IN_TRANSIT', 'OUT_FOR_DELIVERY']),
+  description: z.string().trim().min(3).max(400),
+});
+
+export const reportDeliveryFailureSchema = z.object({
+  reason: z.enum([
+    'CUSTOMER_UNAVAILABLE',
+    'INCORRECT_ADDRESS',
+    'CUSTOMER_REFUSED',
+    'COURIER_DELAY',
+    'DELIVERY_AREA_UNAVAILABLE',
+    'PACKAGE_DAMAGED',
+    'PACKAGE_LOST',
+    'OTHER',
+  ]),
+  notes: z.string().trim().max(400).optional(),
+});
+
+export const reportDeliveryIssueSchema = z.object({
+  description: z.string().trim().min(5, 'Describe the delivery issue').max(500),
+});
+
+export type CreateShipmentInput = z.infer<typeof createShipmentSchema>;
+export type TrackingEventInput = z.infer<typeof trackingEventSchema>;
+export type ReportDeliveryFailureInput = z.infer<typeof reportDeliveryFailureSchema>;
+export type ReportDeliveryIssueInput = z.infer<typeof reportDeliveryIssueSchema>;

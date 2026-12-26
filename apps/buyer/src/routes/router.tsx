@@ -16,6 +16,7 @@ import {
   OrderConfirmationPage,
 } from '../pages/CommercePages';
 import { HomePage, PlaceholderPage } from '../pages/Pages';
+import { OrderTrackingPage } from '../pages/TrackingPage';
 import { useAuthStore } from '../stores/authStore';
 
 function ProtectedBuyerRoute({ children }: { children: React.ReactNode }) {
@@ -49,6 +50,7 @@ export const router = createBrowserRouter([
       { path: 'order-confirmation/:id', element: <ProtectedBuyerRoute><OrderConfirmationPage /></ProtectedBuyerRoute> },
       { path: 'account/orders', element: <ProtectedBuyerRoute><BuyerOrdersPage /></ProtectedBuyerRoute> },
       { path: 'account/orders/:id', element: <ProtectedBuyerRoute><BuyerOrderDetailPage /></ProtectedBuyerRoute> },
+      { path: 'account/orders/:id/track', element: <ProtectedBuyerRoute><OrderTrackingPage /></ProtectedBuyerRoute> },
       { path: 'login', element: <BuyerLoginPage /> },
       { path: 'register', element: <BuyerRegisterPage /> },
       { path: 'wishlist', element: <ProtectedBuyerRoute><CatalogueSectionPage title="Wishlist" description="Your saved products stored in MongoDB." emptyTitle="Your wishlist is empty" emptyDescription="Powered by GET/POST/DELETE /api/v1/wishlist." /></ProtectedBuyerRoute> },

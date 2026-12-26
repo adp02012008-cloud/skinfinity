@@ -12,6 +12,7 @@ import { CommerceModule } from './modules/commerce/commerce.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { HealthModule } from './modules/health/health.module';
 import { SellersModule } from './modules/sellers/sellers.module';
+import { ShippingModule } from './modules/shipping/shipping.module';
 import { StorageModule } from './modules/storage/storage.module';
 
 @Module({
@@ -38,6 +39,7 @@ import { StorageModule } from './modules/storage/storage.module';
     FinanceModule,
     AdminModule,
     SellersModule,
+    ShippingModule,
     StorageModule,
     HealthModule,
   ],

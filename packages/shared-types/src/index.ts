@@ -496,3 +496,88 @@ export interface ReconciliationIssue {
   message: string;
   severity: 'WARNING' | 'CRITICAL';
 }
+
+// --- Phase 12: Seller-Managed Delivery, Shipments & Tracking Contracts ---
+
+export type DeliveryMethod = 'SELF_DELIVERY' | 'LOCAL_DELIVERY' | 'COURIER';
+
+export type ShipmentStatus =
+  | 'PENDING'
+  | 'PACKING'
+  | 'READY_TO_SHIP'
+  | 'SHIPPED'
+  | 'IN_TRANSIT'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'FAILED'
+  | 'RETURNED'
+  | 'CANCELLED';
+
+export type DeliveryConfirmationStatus =
+  | 'UNCONFIRMED'
+  | 'SELLER_MARKED'
+  | 'BUYER_CONFIRMED'
+  | 'ADMIN_VERIFIED'
+  | 'DISPUTED';
+
+export type TrackingEventSource =
+  | 'SELLER_REPORTED'
+  | 'BUYER_CONFIRMED'
+  | 'ADMIN_VERIFIED'
+  | 'PROVIDER_VERIFIED'
+  | 'SYSTEM_GENERATED';
+
+export interface ShipmentItemSummary {
+  listingId: string;
+  productTitle: string;
+  quantity: number;
+}
+
+export interface TrackingEventSummary {
+  id: string;
+  shipmentId: string;
+  status: string;
+  description: string;
+  source: TrackingEventSource;
+  eventAt: string;
+  createdAt: string;
+}
+
+export interface ShipmentSummary {
+  id: string;
+  shipmentNumber?: string;
+  sellerOrderId: string;
+  parentOrderId?: string;
+  sellerId: string;
+  buyerId?: string;
+  items: ShipmentItemSummary[];
+  shippingMethod: DeliveryMethod;
+  courierName?: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+  status: ShipmentStatus;
+  deliveryConfirmationStatus: DeliveryConfirmationStatus;
+  dispatchedAt?: string;
+  estimatedDeliveryAt?: string;
+  deliveredAt?: string;
+  deliveryConfirmedAt?: string;
+  failureReason?: string;
+  attemptCount?: number;
+  rtoStatus?: 'NONE' | 'INITIATED' | 'IN_TRANSIT' | 'RECEIVED';
+  issueDescription?: string;
+  deliveryProofAssetId?: string;
+  events?: TrackingEventSummary[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeliveryDashboardMetrics {
+  totalShipments: number;
+  awaitingDispatch: number;
+  inTransit: number;
+  sellerReportedDelivered: number;
+  buyerConfirmedDelivered: number;
+  failedDeliveries: number;
+  disputedDeliveries: number;
+  returnToOrigin: number;
+}

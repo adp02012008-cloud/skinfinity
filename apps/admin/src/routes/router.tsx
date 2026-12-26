@@ -2,6 +2,7 @@ import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { AdminLoginPage } from '../pages/AuthPages';
 import { CommissionRulesPage } from '../pages/CommissionRulesPage';
+import { AdminDeliveryPage } from '../pages/DeliveryPages';
 import { AdminLedgerPage, AdminPaymentsPage, AdminRefundsPage, AdminSettlementsPage } from '../pages/FinancePages';
 import { AdminOrderDetailPage, AdminOrdersPage, AdminReservationsPage } from '../pages/OrdersPages';
 import { AdminDashboardPage, AdminPlaceholderPage } from '../pages/Pages';
@@ -36,7 +37,8 @@ export const router = createBrowserRouter([
       { path: 'orders', element: <ProtectedAdminRoute><AdminOrdersPage /></ProtectedAdminRoute> },
       { path: 'orders/:id', element: <ProtectedAdminRoute><AdminOrderDetailPage /></ProtectedAdminRoute> },
       { path: 'inventory/reservations', element: <ProtectedAdminRoute><AdminReservationsPage /></ProtectedAdminRoute> },
-      { path: 'delivery', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Delivery Monitoring (Phase 12)" description="Seller-managed delivery tracking opens in Phase 12." /></ProtectedAdminRoute> },
+      { path: 'delivery', element: <ProtectedAdminRoute><AdminDeliveryPage /></ProtectedAdminRoute> },
+      { path: 'delivery/shipments', element: <ProtectedAdminRoute><AdminDeliveryPage /></ProtectedAdminRoute> },
       { path: 'returns', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Returns & Refunds (Phase 13)" description="Return and refund moderation opens in Phase 13." /></ProtectedAdminRoute> },
       { path: 'finance/commissions', element: <ProtectedAdminRoute><CommissionRulesPage /></ProtectedAdminRoute> },
       { path: 'finance/payments', element: <ProtectedAdminRoute><AdminPaymentsPage /></ProtectedAdminRoute> },

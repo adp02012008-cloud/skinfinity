@@ -4,6 +4,7 @@ import { SellerLoginPage, SellerStatusPage } from '../pages/AuthPages';
 import { SellerEarningsPage, SellerLedgerPage, SellerSettlementsPage } from '../pages/FinancePages';
 import { OnboardingPage } from '../pages/OnboardingPage';
 import { SellerOrderDetailPage, SellerOrdersPage } from '../pages/OrdersPages';
+import { SellerShipmentDetailPage, SellerShipmentsPage } from '../pages/ShipmentsPages';
 import { DashboardPage } from '../pages/Pages';
 import { AddProductPage, SellerSectionPage } from '../pages/ProductsPages';
 import { useSellerAuthStore } from '../stores/authStore';
@@ -111,6 +112,11 @@ export const router = createBrowserRouter([
       { path: 'orders/packing', element: <ProtectedSellerRoute><SellerOrdersPage statusFilter="PACKING" /></ProtectedSellerRoute> },
       { path: 'orders/cancelled', element: <ProtectedSellerRoute><SellerOrdersPage statusFilter="CANCELLED" /></ProtectedSellerRoute> },
       { path: 'orders/:id', element: <ProtectedSellerRoute><SellerOrderDetailPage /></ProtectedSellerRoute> },
+      { path: 'shipments', element: <ProtectedSellerRoute><SellerShipmentsPage /></ProtectedSellerRoute> },
+      { path: 'shipments/failed', element: <ProtectedSellerRoute><SellerShipmentsPage statusFilter="FAILED" /></ProtectedSellerRoute> },
+      { path: 'shipments/delivered', element: <ProtectedSellerRoute><SellerShipmentsPage statusFilter="DELIVERED" /></ProtectedSellerRoute> },
+      { path: 'shipments/rto', element: <ProtectedSellerRoute><SellerShipmentsPage statusFilter="RETURNED" /></ProtectedSellerRoute> },
+      { path: 'shipments/:id', element: <ProtectedSellerRoute><SellerShipmentDetailPage /></ProtectedSellerRoute> },
       {
         path: 'returns',
         element: (

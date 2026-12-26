@@ -85,3 +85,22 @@
   - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
   - Live Atlas `finance-live.integration.spec.ts` (`skinfinity_test`): 1/1 suite, 4/4 tests passed.
 - **Status**: Phase 11 complete at development/sandbox level (**no real money collected or transferred**). Ready for **Phase 12** when requested.
+
+
+## Phase 12 — Seller-Managed Delivery, Shipment Tracking & Delivery Confirmation (Completed)
+
+- **Schemas extended (backward-compatible)**: `Shipment` (`shipmentNumber`, `parentOrderId`, `buyerId`, `items`, `failureReason`, `attemptCount`, `rtoStatus`, `issueDescription`, `deliveryConfirmedAt`) and `ShipmentEvent` (`source`: `SELLER_REPORTED` / `BUYER_CONFIRMED` / `ADMIN_VERIFIED` / `PROVIDER_VERIFIED` / `SYSTEM_GENERATED`).
+- **Shared packages**: Added delivery/shipment/tracking contracts (`packages/shared-types`) and Zod schemas (`packages/validation`, HTTPS-only tracking URLs).
+- **Backend (`apps/api/src/modules/shipping/`)**: `shipping-rules.ts`, `shipping.service.ts`, `shipping.controller.ts`, `shipping.module.ts` with transactional overshipment prevention, explicit state machine, delivery proof association (GridFS), independent buyer receipt confirmation, issue reporting, failed delivery & reattempt, RTO initiation, and admin delivery dashboard/review.
+- **Frontends**:
+  - Seller (`apps/seller`): `/shipments`, `/shipments/failed`, `/shipments/delivered`, `/shipments/rto`, `/shipments/:id`.
+  - Buyer (`apps/buyer`): `/account/orders/:id/track`.
+  - Admin (`apps/admin`): `/delivery`, `/delivery/shipments`.
+- **Verification**:
+  - `pnpm build`: 9/9 packages passed.
+  - `pnpm typecheck`: 14/14 tasks passed.
+  - `pnpm lint`: 0 errors across 9 packages.
+  - `pnpm test`: 14/14 tasks passed (`@marketplace/api`: 12/12 suites, 63/63 tests; `@marketplace/utilities`: 3/3 tests).
+  - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
+  - Live Atlas `shipping-live.integration.spec.ts` (`skinfinity_test`): 1/1 suite, 2/2 tests passed (concurrent partial shipment race + full multi-seller delivery/failure/reattempt/buyer confirmation/ownership isolation).
+- **Status**: Phase 12 complete (**₹0 budget**, no paid courier/tracking/SMS services, no real payouts). Ready for **Phase 13** when requested.

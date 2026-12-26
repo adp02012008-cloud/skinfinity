@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { validateEnv, type AppEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { SellersModule } from './modules/sellers/sellers.module';
@@ -29,6 +30,7 @@ import { StorageModule } from './modules/storage/storage.module';
     }),
     DatabaseModule,
     AuthModule,
+    AdminModule,
     SellersModule,
     StorageModule,
     HealthModule,

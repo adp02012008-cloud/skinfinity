@@ -1,0 +1,547 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Types, type Model } from 'mongoose';
+import { ERROR_CODES } from '../../common/constants/error-codes';
+import { buildPaginationMeta } from '../../common/dto/pagination.dto';
+import { escapeRegex } from '../../common/utils/filter-safety.util';
+import type { AuditLogDocument } from '../audit/schemas/audit-log.schema';
+import { ADMIN_ROLES } from '../auth/constants/role-permissions';
+import type { AuthContext } from '../auth/guards/auth.guards';
+import type { BrandDocument } from '../catalog/schemas/brand.schema';
+import type { CategoryDocument } from '../catalog/schemas/category.schema';
+import type { ProductDocument } from '../catalog/schemas/product.schema';
+import type { SellerListingDocument } from '../catalog/schemas/seller-listing.schema';
+import type { CommissionRuleDocument } from '../finance/schemas/commission-rule.schema';
+import type { InventoryMovementDocument } from '../inventory/schemas/inventory-movement.schema';
+import type { InventoryDocument } from '../inventory/schemas/inventory.schema';
+import type { NotificationDocument } from '../notifications/schemas/notification.schema';
+import type { SellerKycDocument } from '../sellers/schemas/seller-document.schema';
+import type { SellerDocument } from '../sellers/schemas/seller.schema';
+import type { SettingDocument } from '../settings/schemas/setting.schema';
+import type { FileAssetDocument } from '../storage/schemas/file-asset.schema';
+import type { PermissionDocument } from '../users/schemas/permission.schema';
+import type { RoleDocument } from '../users/schemas/role.schema';
+import type { SessionDocument } from '../users/schemas/session.schema';
+import type { UserDocument } from '../users/schemas/user.schema';
+import {
+  assertCanSuspendAdmin,
+  assertNoCircularCategory,
+  assertSafeSettingKey,
+  assertSellerEligibleForApproval,
+  calculateCommissionPreview,
+} from './admin-rules';
+import type {
+  CommissionPreviewDto,
+  CreateBrandDto,
+  CreateCategoryDto,
+  CreateCommissionRuleDto,
+  UpdateBrandDto,
+  UpdateCategoryDto,
+  UpdateSettingDto,
+} from './dto/admin.dto';
+
+@Injectable()
+export class AdminService {
+  constructor(
+    @Optional() @InjectModel('User') private readonly userModel?: Model<UserDocument>,
+    @Optional() @InjectModel('Session') private readonly sessionModel?: Model<SessionDocument>,
+    @Optional() @InjectModel('Role') private readonly roleModel?: Model<RoleDocument>,
+    @Optional() @InjectModel('Permission') private readonly permissionModel?: Model<PermissionDocument>,
+    @Optional() @InjectModel('Seller') private readonly sellerModel?: Model<SellerDocument>,
+    @Optional() @InjectModel('SellerVerificationDoc') private readonly docModel?: Model<SellerKycDocument>,
+    @Optional() @InjectModel('Product') private readonly productModel?: Model<ProductDocument>,
+    @Optional() @InjectModel('SellerListing') private readonly listingModel?: Model<SellerListingDocument>,
+    @Optional() @InjectModel('Category') private readonly categoryModel?: Model<CategoryDocument>,
+    @Optional() @InjectModel('Brand') private readonly brandModel?: Model<BrandDocument>,
+    @Optional() @InjectModel('Inventory') private readonly inventoryModel?: Model<InventoryDocument>,
+    @Optional() @InjectModel('InventoryMovement') private readonly movementModel?: Model<InventoryMovementDocument>,
+    @Optional() @InjectModel('CommissionRule') private readonly commissionModel?: Model<CommissionRuleDocument>,
+    @Optional() @InjectModel('Setting') private readonly settingModel?: Model<SettingDocument>,
+    @Optional() @InjectModel('FileAsset') private readonly fileAssetModel?: Model<FileAssetDocument>,
+    @Optional() @InjectModel('AuditLog') private readonly auditModel?: Model<AuditLogDocument>,
+    @Optional() @InjectModel('Notification') private readonly notificationModel?: Model<NotificationDocument>,
+  ) {}
+
+  private requireModels() {
+    if (
+      !this.userModel ||
+      !this.sessionModel ||
+      !this.roleModel ||
+      !this.permissionModel ||
+      !this.sellerModel ||
+      !this.docModel ||
+      !this.productModel ||
+      !this.listingModel ||
+      !this.categoryModel ||
+      !this.brandModel ||
+      !this.inventoryModel ||
+      !this.movementModel ||
+      !this.commissionModel ||
+      !this.settingModel ||
+      !this.fileAssetModel ||
+      !this.auditModel ||
+      !this.notificationModel
+    ) {
+      throw new ServiceUnavailableException({
+        code: ERROR_CODES.DATABASE_UNAVAILABLE,
+        message: 'Database is not configured. Add MONGODB_URI to apps/api/.env.',
+      });
+    }
+    return {
+      userModel: this.userModel,
+      sessionModel: this.sessionModel,
+      roleModel: this.roleModel,
+      permissionModel: this.permissionModel,
+      sellerModel: this.sellerModel,
+      docModel: this.docModel,
+      productModel: this.productModel,
+      listingModel: this.listingModel,
+      categoryModel: this.categoryModel,
+      brandModel: this.brandModel,
+      inventoryModel: this.inventoryModel,
+      movementModel: this.movementModel,
+      commissionModel: this.commissionModel,
+      settingModel: this.settingModel,
+      fileAssetModel: this.fileAssetModel,
+      auditModel: this.auditModel,
+      notificationModel: this.notificationModel,
+    };
+  }
+
+  private async logAudit(
+    actor: AuthContext,
+    action: string,
+    resourceType: string,
+    resourceId: string,
+    changeSummary: Record<string, unknown> = {},
+  ) {
+    const { auditModel } = this.requireModels();
+    await auditModel.create({
+      actorUserId: new Types.ObjectId(actor.userId),
+      actorRole: actor.roles[0] ?? 'ADMIN',
+      action,
+      resourceType,
+      resourceId,
+      outcome: 'SUCCESS',
+      changeSummary,
+    });
+  }
+
+  async getDashboard() {
+    const { userModel, sellerModel, productModel, listingModel, inventoryModel, fileAssetModel } = this.requireModels();
+    const [
+      totalCustomers,
+      activeCustomers,
+      suspendedCustomers,
+      totalSellers,
+      pendingSellers,
+      approvedSellers,
+      suspendedSellers,
+      totalProducts,
+      pendingProducts,
+      approvedProducts,
+      activeListings,
+      lowStock,
+      outOfStock,
+      failedUploads,
+    ] = await Promise.all([
+      userModel.countDocuments({ roles: 'BUYER' }),
+      userModel.countDocuments({ roles: 'BUYER', accountStatus: 'ACTIVE' }),
+      userModel.countDocuments({ roles: 'BUYER', accountStatus: 'SUSPENDED' }),
+      sellerModel.countDocuments(),
+      sellerModel.countDocuments({ verificationStatus: { $in: ['PENDING', 'UNDER_REVIEW'] } }),
+      sellerModel.countDocuments({ verificationStatus: 'APPROVED' }),
+      sellerModel.countDocuments({ accountStatus: 'SUSPENDED' }),
+      productModel.countDocuments(),
+      productModel.countDocuments({ approvalStatus: 'PENDING_APPROVAL' }),
+      productModel.countDocuments({ approvalStatus: 'APPROVED' }),
+      listingModel.countDocuments({ listingStatus: 'ACTIVE' }),
+      inventoryModel.countDocuments({ availableQuantity: { $gt: 0 }, $expr: { $lte: ['$availableQuantity', '$safetyStock'] } }),
+      inventoryModel.countDocuments({ availableQuantity: 0 }),
+      fileAssetModel.countDocuments({ status: 'FAILED' }),
+    ]);
+
+    return {
+      customers: { total: totalCustomers, active: activeCustomers, suspended: suspendedCustomers },
+      sellers: { total: totalSellers, pendingVerification: pendingSellers, approved: approvedSellers, suspended: suspendedSellers },
+      catalogue: { totalProducts, pendingApproval: pendingProducts, approvedProducts, activeListings },
+      inventory: { lowStock, outOfStock },
+      storage: { failedUploads },
+    };
+  }
+
+  async listUsers(params: { status?: string; search?: string; page: number; limit: number }) {
+    const { userModel } = this.requireModels();
+    const filter: Record<string, unknown> = {};
+    if (params.status) filter.accountStatus = params.status;
+    if (params.search?.trim()) filter.fullName = { $regex: escapeRegex(params.search), $options: 'i' };
+    const safePage = Math.max(1, params.page);
+    const safeLimit = Math.min(Math.max(1, params.limit), 100);
+    const [items, total] = await Promise.all([
+      userModel.find(filter).select('fullName email roles accountStatus emailVerified deletionStatus lastLoginAt createdAt').sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+      userModel.countDocuments(filter),
+    ]);
+    return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
+  }
+
+  async suspendUser(actor: AuthContext, userId: Types.ObjectId, reason: string) {
+    const { userModel, sessionModel } = this.requireModels();
+    const target = await userModel.findById(userId);
+    if (!target) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'User not found.' });
+    if (target.roles.includes('SUPER_ADMIN')) {
+      const superAdmins = await userModel.countDocuments({ roles: 'SUPER_ADMIN', accountStatus: 'ACTIVE' });
+      assertCanSuspendAdmin(target.roles, superAdmins);
+    }
+    const updated = await userModel.findByIdAndUpdate(userId, { $set: { accountStatus: 'SUSPENDED' } }, { new: true });
+    await sessionModel.updateMany({ userId, status: 'ACTIVE' }, { $set: { status: 'REVOKED', revokedAt: new Date(), revocationReason: 'ADMIN_SUSPENDED' } });
+    await this.logAudit(actor, 'CUSTOMER_SUSPENDED', 'users', userId.toString(), { reason });
+    return updated;
+  }
+
+  async reactivateUser(actor: AuthContext, userId: Types.ObjectId, reason: string) {
+    const { userModel } = this.requireModels();
+    const updated = await userModel.findByIdAndUpdate(userId, { $set: { accountStatus: 'ACTIVE' } }, { new: true });
+    if (!updated) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'User not found.' });
+    await this.logAudit(actor, 'CUSTOMER_REACTIVATED', 'users', userId.toString(), { reason });
+    return updated;
+  }
+
+  async listSellers(params: { verificationStatus?: string; accountStatus?: string; page: number; limit: number }) {
+    const { sellerModel } = this.requireModels();
+    const filter: Record<string, unknown> = {};
+    if (params.verificationStatus) filter.verificationStatus = params.verificationStatus;
+    if (params.accountStatus) filter.accountStatus = params.accountStatus;
+    const safePage = Math.max(1, params.page);
+    const safeLimit = Math.min(Math.max(1, params.limit), 100);
+    const [items, total] = await Promise.all([
+      sellerModel.find(filter).sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+      sellerModel.countDocuments(filter),
+    ]);
+    return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
+  }
+
+  async getSellerDocuments(sellerId: Types.ObjectId) {
+    const { docModel } = this.requireModels();
+    return docModel.find({ sellerId }).sort({ submittedAt: -1 });
+  }
+
+  async reviewSellerDocument(
+    actor: AuthContext,
+    sellerId: Types.ObjectId,
+    documentId: Types.ObjectId,
+    decision: 'APPROVED' | 'REJECTED',
+    reason?: string,
+  ) {
+    const { docModel } = this.requireModels();
+    const doc = await docModel.findOneAndUpdate(
+      { _id: documentId, sellerId },
+      { $set: { verificationStatus: decision, reviewedAt: new Date(), reviewedBy: new Types.ObjectId(actor.userId), ...(reason ? { rejectionReason: reason } : {}) } },
+      { new: true },
+    );
+    if (!doc) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Seller document not found.' });
+    await this.logAudit(actor, decision === 'APPROVED' ? 'SELLER_DOCUMENT_ACCEPTED' : 'SELLER_DOCUMENT_REJECTED', 'seller_documents', documentId.toString(), { sellerId: sellerId.toString(), reason });
+    return doc;
+  }
+
+  async approveSeller(actor: AuthContext, sellerId: Types.ObjectId) {
+    const { sellerModel, notificationModel } = this.requireModels();
+    const seller = await sellerModel.findById(sellerId);
+    if (!seller) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Seller not found.' });
+    assertSellerEligibleForApproval(seller.verificationStatus);
+    const updated = await sellerModel.findOneAndUpdate(
+      { _id: sellerId, verificationStatus: seller.verificationStatus },
+      { $set: { verificationStatus: 'APPROVED' } },
+      { new: true },
+    );
+    await notificationModel.create({
+      recipientUserId: seller.ownerUserId,
+      sellerId: seller._id,
+      notificationType: 'SELLER_APPROVED',
+      title: 'Seller Account Approved',
+      message: 'Congratulations! Your Skinfinity Seller Centre account has been approved.',
+      resourceType: 'sellers',
+      resourceId: seller._id,
+    });
+    await this.logAudit(actor, 'SELLER_APPROVED', 'sellers', sellerId.toString());
+    return updated;
+  }
+
+  async rejectSeller(actor: AuthContext, sellerId: Types.ObjectId, reason: string) {
+    const { sellerModel, notificationModel } = this.requireModels();
+    const seller = await sellerModel.findById(sellerId);
+    if (!seller) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Seller not found.' });
+    assertSellerEligibleForApproval(seller.verificationStatus);
+    const updated = await sellerModel.findOneAndUpdate(
+      { _id: sellerId, verificationStatus: seller.verificationStatus },
+      { $set: { verificationStatus: 'REJECTED', verificationNotes: reason } },
+      { new: true },
+    );
+    await notificationModel.create({
+      recipientUserId: seller.ownerUserId,
+      sellerId: seller._id,
+      notificationType: 'SELLER_REJECTED',
+      title: 'Verification Needs Attention',
+      message: `Your seller verification was rejected: ${reason}`,
+      resourceType: 'sellers',
+      resourceId: seller._id,
+    });
+    await this.logAudit(actor, 'SELLER_REJECTED', 'sellers', sellerId.toString(), { reason });
+    return updated;
+  }
+
+  async setSellerAccountStatus(actor: AuthContext, sellerId: Types.ObjectId, status: 'SUSPENDED' | 'ACTIVE', reason: string) {
+    const { sellerModel } = this.requireModels();
+    const updated = await sellerModel.findByIdAndUpdate(sellerId, { $set: { accountStatus: status } }, { new: true });
+    if (!updated) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Seller not found.' });
+    await this.logAudit(actor, status === 'SUSPENDED' ? 'SELLER_SUSPENDED' : 'SELLER_REACTIVATED', 'sellers', sellerId.toString(), { reason });
+    return updated;
+  }
+
+  async listProducts(params: { status?: string; page: number; limit: number }) {
+    const { productModel } = this.requireModels();
+    const filter: Record<string, unknown> = {};
+    if (params.status) filter.approvalStatus = params.status;
+    const safePage = Math.max(1, params.page);
+    const safeLimit = Math.min(Math.max(1, params.limit), 100);
+    const [items, total] = await Promise.all([
+      productModel.find(filter).sort({ updatedAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+      productModel.countDocuments(filter),
+    ]);
+    return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
+  }
+
+  async approveProduct(actor: AuthContext, productId: Types.ObjectId) {
+    const { productModel, fileAssetModel } = this.requireModels();
+    const product = await productModel.findById(productId);
+    if (!product) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Product not found.' });
+    if (product.approvalStatus !== 'PENDING_APPROVAL') {
+      throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Only PENDING_APPROVAL products can be approved.' });
+    }
+    const updated = await productModel.findOneAndUpdate(
+      { _id: productId, approvalStatus: 'PENDING_APPROVAL' },
+      { $set: { approvalStatus: 'APPROVED', approvedBy: new Types.ObjectId(actor.userId), approvedAt: new Date() } },
+      { new: true },
+    );
+    if (product.imageAssetIds.length > 0) {
+      await fileAssetModel.updateMany(
+        { _id: { $in: product.imageAssetIds }, status: 'READY' },
+        { $set: { accessLevel: 'PUBLIC' } },
+      );
+    }
+    await this.logAudit(actor, 'PRODUCT_APPROVED', 'products', productId.toString());
+    return updated;
+  }
+
+  async rejectProduct(actor: AuthContext, productId: Types.ObjectId, reason: string) {
+    const { productModel } = this.requireModels();
+    const updated = await productModel.findOneAndUpdate(
+      { _id: productId, approvalStatus: 'PENDING_APPROVAL' },
+      { $set: { approvalStatus: 'REJECTED', rejectionReason: reason } },
+      { new: true },
+    );
+    if (!updated) throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Product not found or not pending approval.' });
+    await this.logAudit(actor, 'PRODUCT_REJECTED', 'products', productId.toString(), { reason });
+    return updated;
+  }
+
+  async archiveProduct(actor: AuthContext, productId: Types.ObjectId, reason: string) {
+    const { productModel } = this.requireModels();
+    const updated = await productModel.findByIdAndUpdate(productId, { $set: { approvalStatus: 'ARCHIVED' } }, { new: true });
+    if (!updated) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Product not found.' });
+    await this.logAudit(actor, 'PRODUCT_ARCHIVED', 'products', productId.toString(), { reason });
+    return updated;
+  }
+
+  async listListings(page = 1, limit = 20) {
+    const { listingModel } = this.requireModels();
+    const safePage = Math.max(1, page);
+    const safeLimit = Math.min(Math.max(1, limit), 100);
+    const [items, total] = await Promise.all([
+      listingModel.find().sort({ updatedAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+      listingModel.countDocuments(),
+    ]);
+    return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
+  }
+
+  async setListingModeration(actor: AuthContext, listingId: Types.ObjectId, status: 'SUSPENDED' | 'ACTIVE', reason: string) {
+    const { listingModel } = this.requireModels();
+    const updated = await listingModel.findByIdAndUpdate(listingId, { $set: { listingStatus: status } }, { new: true });
+    if (!updated) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Listing not found.' });
+    await this.logAudit(actor, status === 'SUSPENDED' ? 'LISTING_SUSPENDED' : 'LISTING_RESTORED', 'seller_listings', listingId.toString(), { reason });
+    return updated;
+  }
+
+  async listCategories() {
+    const { categoryModel } = this.requireModels();
+    return categoryModel.find().sort({ displayOrder: 1, name: 1 });
+  }
+
+  async createCategory(actor: AuthContext, dto: CreateCategoryDto) {
+    const { categoryModel } = this.requireModels();
+    const slug = dto.slug.trim().toLowerCase();
+    const pathSlugs = [slug];
+    if (dto.parentCategoryId) {
+      const parent = await categoryModel.findById(dto.parentCategoryId);
+      if (!parent) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Parent category not found.' });
+      pathSlugs.unshift(...parent.pathSlugs);
+    }
+    const created = await categoryModel.create({
+      name: dto.name.trim(),
+      slug,
+      description: dto.description?.trim(),
+      parentCategoryId: dto.parentCategoryId ? new Types.ObjectId(dto.parentCategoryId) : null,
+      pathSlugs,
+      displayOrder: dto.displayOrder ?? 0,
+      isActive: true,
+    });
+    await this.logAudit(actor, 'CATEGORY_CREATED', 'categories', created._id.toString());
+    return created;
+  }
+
+  async updateCategory(actor: AuthContext, categoryId: Types.ObjectId, dto: UpdateCategoryDto) {
+    const { categoryModel } = this.requireModels();
+    if (dto.parentCategoryId) {
+      const parent = await categoryModel.findById(dto.parentCategoryId);
+      if (!parent) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Parent category not found.' });
+      assertNoCircularCategory(categoryId.toString(), dto.parentCategoryId, parent.pathSlugs);
+    }
+    const updated = await categoryModel.findByIdAndUpdate(categoryId, { $set: dto }, { new: true });
+    if (!updated) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Category not found.' });
+    await this.logAudit(actor, 'CATEGORY_UPDATED', 'categories', categoryId.toString());
+    return updated;
+  }
+
+  async deleteCategory(actor: AuthContext, categoryId: Types.ObjectId) {
+    const { categoryModel, productModel } = this.requireModels();
+    const usedCount = await productModel.countDocuments({ categoryId });
+    if (usedCount > 0) {
+      throw new BadRequestException({ code: ERROR_CODES.FILE_IN_USE, message: 'Cannot delete a category referenced by products. Deactivate it instead.' });
+    }
+    const res = await categoryModel.deleteOne({ _id: categoryId });
+    if (res.deletedCount === 0) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Category not found.' });
+    await this.logAudit(actor, 'CATEGORY_DEACTIVATED', 'categories', categoryId.toString());
+    return { deleted: true };
+  }
+
+  async listBrands() {
+    const { brandModel } = this.requireModels();
+    return brandModel.find().sort({ name: 1 });
+  }
+
+  async createBrand(actor: AuthContext, dto: CreateBrandDto) {
+    const { brandModel } = this.requireModels();
+    const created = await brandModel.create({
+      name: dto.name.trim(),
+      normalizedName: dto.name.trim().toLowerCase(),
+      slug: dto.slug.trim().toLowerCase(),
+      description: dto.description?.trim(),
+      verificationStatus: 'VERIFIED',
+      isActive: true,
+    });
+    await this.logAudit(actor, 'BRAND_CREATED', 'brands', created._id.toString());
+    return created;
+  }
+
+  async updateBrand(actor: AuthContext, brandId: Types.ObjectId, dto: UpdateBrandDto) {
+    const { brandModel } = this.requireModels();
+    const update: Record<string, unknown> = { ...dto };
+    if (dto.name) update.normalizedName = dto.name.trim().toLowerCase();
+    const updated = await brandModel.findByIdAndUpdate(brandId, { $set: update }, { new: true });
+    if (!updated) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Brand not found.' });
+    await this.logAudit(actor, 'BRAND_UPDATED', 'brands', brandId.toString());
+    return updated;
+  }
+
+  async listInventory(status?: string, page = 1, limit = 20) {
+    const { inventoryModel } = this.requireModels();
+    const filter: Record<string, unknown> = {};
+    if (status === 'out-of-stock') filter.availableQuantity = 0;
+    if (status === 'low-stock') {
+      filter.availableQuantity = { $gt: 0 };
+      filter.$expr = { $lte: ['$availableQuantity', '$safetyStock'] };
+    }
+    const safePage = Math.max(1, page);
+    const safeLimit = Math.min(Math.max(1, limit), 100);
+    const [items, total] = await Promise.all([
+      inventoryModel.find(filter).sort({ updatedAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+      inventoryModel.countDocuments(filter),
+    ]);
+    return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
+  }
+
+  async listCommissionRules() {
+    const { commissionModel } = this.requireModels();
+    return commissionModel.find().sort({ priority: 1, createdAt: -1 });
+  }
+
+  async createCommissionRule(actor: AuthContext, dto: CreateCommissionRuleDto) {
+    const { commissionModel } = this.requireModels();
+    const created = await commissionModel.create({
+      ...dto,
+      sellerId: dto.sellerId ? new Types.ObjectId(dto.sellerId) : null,
+      categoryId: dto.categoryId ? new Types.ObjectId(dto.categoryId) : null,
+      effectiveFrom: new Date(dto.effectiveFrom),
+      effectiveTo: dto.effectiveTo ? new Date(dto.effectiveTo) : undefined,
+      isActive: true,
+    });
+    await this.logAudit(actor, 'COMMISSION_RULE_CREATED', 'commission_rules', created._id.toString());
+    return created;
+  }
+
+  previewCommission(dto: CommissionPreviewDto) {
+    return calculateCommissionPreview(dto);
+  }
+
+  async listSettings() {
+    const { settingModel } = this.requireModels();
+    return settingModel.find().sort({ category: 1, key: 1 });
+  }
+
+  async updateSetting(actor: AuthContext, key: string, dto: UpdateSettingDto) {
+    assertSafeSettingKey(key);
+    const { settingModel } = this.requireModels();
+    const updated = await settingModel.findOneAndUpdate(
+      { key: key.trim().toLowerCase() },
+      { $set: { value: dto.value, ...(dto.description ? { description: dto.description } : {}), updatedBy: new Types.ObjectId(actor.userId) } },
+      { new: true, upsert: false },
+    );
+    if (!updated) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Setting key not found.' });
+    await this.logAudit(actor, 'MARKETPLACE_SETTINGS_UPDATED', 'settings', key);
+    return updated;
+  }
+
+  async listAdministrators() {
+    const { userModel } = this.requireModels();
+    return userModel
+      .find({ roles: { $in: ADMIN_ROLES } })
+      .select('fullName email roles accountStatus mfaEnabled lastLoginAt createdAt')
+      .sort({ createdAt: -1 });
+  }
+
+  async listRoles() {
+    const { roleModel } = this.requireModels();
+    return roleModel.find().sort({ code: 1 });
+  }
+
+  async listPermissions() {
+    const { permissionModel } = this.requireModels();
+    return permissionModel.find().sort({ code: 1 });
+  }
+
+  async listAuditLogs(page = 1, limit = 30) {
+    const { auditModel } = this.requireModels();
+    const safePage = Math.max(1, page);
+    const safeLimit = Math.min(Math.max(1, limit), 100);
+    const [items, total] = await Promise.all([
+      auditModel.find().sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+      auditModel.countDocuments(),
+    ]);
+    return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
+  }
+}

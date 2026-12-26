@@ -1,6 +1,7 @@
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { AdminLoginPage } from '../pages/AuthPages';
+import { CommissionRulesPage } from '../pages/CommissionRulesPage';
 import { AdminDashboardPage, AdminPlaceholderPage } from '../pages/Pages';
 import { useAdminAuthStore } from '../stores/authStore';
 
@@ -21,15 +22,28 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="/login" replace /> },
       { path: 'login', element: <AdminLoginPage /> },
       { path: 'dashboard', element: <ProtectedAdminRoute><AdminDashboardPage /></ProtectedAdminRoute> },
-      { path: 'customers', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Customer Management" description="Foundation page for managing buyer accounts and deletion requests." /></ProtectedAdminRoute> },
-      { path: 'sellers', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Seller Management" description="Foundation page for seller verification, approvals, and suspensions." /></ProtectedAdminRoute> },
-      { path: 'products', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Product Management" description="Foundation page for reviewing and approving seller-submitted products." /></ProtectedAdminRoute> },
-      { path: 'categories', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Category Management" description="Foundation page for marketplace categories and hierarchy." /></ProtectedAdminRoute> },
-      { path: 'orders', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Order Management" description="Foundation page for monitoring multi-seller orders and shipments." /></ProtectedAdminRoute> },
-      { path: 'payments', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Payment Management" description="Foundation page for payment reconciliation and refunds." /></ProtectedAdminRoute> },
-      { path: 'settlements', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Seller Settlements" description="Foundation page for commission calculation and seller payout approvals." /></ProtectedAdminRoute> },
-      { path: 'reports', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Reports & Analytics" description="Foundation page for marketplace reporting and audit reviews." /></ProtectedAdminRoute> },
-      { path: 'settings', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketplace Settings" description="Foundation page for platform policies, commissions, and admin permissions." /></ProtectedAdminRoute> },
+      { path: 'customers', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Customer Management" description="Powered by GET /api/v1/admin/users and suspend/reactivate actions." /></ProtectedAdminRoute> },
+      { path: 'sellers', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Seller Management" description="Powered by GET /api/v1/admin/sellers and moderation endpoints." /></ProtectedAdminRoute> },
+      { path: 'sellers/pending', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Pending Seller Verification" description="Review documents and approve/reject via /api/v1/admin/sellers/:id/{approve,reject}." /></ProtectedAdminRoute> },
+      { path: 'products', element: <ProtectedAdminRoute><AdminPlaceholderPage title="All Products" description="Powered by GET /api/v1/admin/products." /></ProtectedAdminRoute> },
+      { path: 'products/pending', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Pending Product Approval" description="Approve, reject, or archive via /api/v1/admin/products/:id/{approve,reject,archive}." /></ProtectedAdminRoute> },
+      { path: 'categories', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Category Management" description="Hierarchical categories protected against circular references." /></ProtectedAdminRoute> },
+      { path: 'brands', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Brand Management" description="Create and update marketplace brands." /></ProtectedAdminRoute> },
+      { path: 'listings', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Seller Listings" description="Inspect and moderate individual seller offers." /></ProtectedAdminRoute> },
+      { path: 'inventory', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Inventory Monitoring" description="Read-only marketplace inventory monitoring (low-stock & out-of-stock)." /></ProtectedAdminRoute> },
+      { path: 'orders', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Orders (Phase 10)" description="Order management opens in Phase 10." /></ProtectedAdminRoute> },
+      { path: 'delivery', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Delivery Monitoring (Phase 12)" description="Seller-managed delivery tracking opens in Phase 12." /></ProtectedAdminRoute> },
+      { path: 'returns', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Returns & Refunds (Phase 13)" description="Return and refund moderation opens in Phase 13." /></ProtectedAdminRoute> },
+      { path: 'finance/commissions', element: <ProtectedAdminRoute><CommissionRulesPage /></ProtectedAdminRoute> },
+      { path: 'finance/payments', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Payments (Phase 11)" description="Payment reconciliation opens in Phase 11." /></ProtectedAdminRoute> },
+      { path: 'finance/settlements', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Settlements (Phase 11)" description="Seller payouts open in Phase 11." /></ProtectedAdminRoute> },
+      { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketing & Banners" description="Banner & coupon configuration (redemption opens in Phase 10)." /></ProtectedAdminRoute> },
+      { path: 'reports', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Reports & Analytics" description="Data-backed customer, seller, product, and inventory reports." /></ProtectedAdminRoute> },
+      { path: 'storage', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Storage Management" description="MongoDB GridFS usage monitoring via GET /api/v1/admin/storage/usage." /></ProtectedAdminRoute> },
+      { path: 'administrators', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Administrators & Roles" description="Least-privilege role and admin account overview." /></ProtectedAdminRoute> },
+      { path: 'audit-logs', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Audit Logs" description="Read-only sensitive action history via GET /api/v1/admin/audit-logs." /></ProtectedAdminRoute> },
+      { path: 'notifications', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Notifications" description="In-app MongoDB-backed admin notifications." /></ProtectedAdminRoute> },
+      { path: 'settings', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketplace Settings" description="Non-secret marketplace settings (secret-like keys blocked)." /></ProtectedAdminRoute> },
     ],
   },
 ]);

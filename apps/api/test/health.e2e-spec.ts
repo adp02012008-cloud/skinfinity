@@ -24,7 +24,7 @@ describe('Health endpoint (e2e)', () => {
     const response = await request(app.getHttpServer()).get('/api/v1/health').expect(200);
     expect(response.body).toEqual({
       status: 'ok',
-      service: 'marketplace-api',
+      service: 'skinfinity-api',
     });
   });
 });

@@ -1,6 +1,8 @@
-import { Controller, Get } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 import type { HealthResponse } from '@marketplace/shared-types';
+import type { Response } from 'express';
+import { Public } from '../../common/decorators/auth-metadata.decorators';
 import { DatabaseHealthService } from '../../database/database-health.service';
 
 @ApiTags('Health')
@@ -8,6 +10,7 @@ import { DatabaseHealthService } from '../../database/database-health.service';
 export class HealthController {
   constructor(private readonly databaseHealth: DatabaseHealthService) {}
 
+  @Public()
   @Get()
   @ApiOperation({ summary: 'Check API service liveness' })
   @ApiOkResponse({
@@ -27,12 +30,19 @@ export class HealthController {
     };
   }
 
+  @Public()
   @Get('ready')
   @ApiOperation({ summary: 'Check API readiness including database status' })
-  getReadiness() {
+  @ApiOkResponse({ description: 'API and database are ready' })
+  @ApiServiceUnavailableResponse({ description: 'Database is not connected' })
+  getReadiness(@Res({ passthrough: true }) res?: Response) {
     const db = this.databaseHealth.getHealth();
+    const ready = db.status === 'connected';
+    if (res && !ready) {
+      res.status(HttpStatus.SERVICE_UNAVAILABLE);
+    }
     return {
-      status: db.status === 'connected' ? 'ok' : 'degraded',
+      status: ready ? 'ok' : 'degraded',
       service: 'skinfinity-api',
       database: db.status,
     };

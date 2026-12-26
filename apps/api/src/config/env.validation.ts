@@ -3,9 +3,10 @@ import { z } from 'zod';
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    APP_NAME: z.string().trim().min(1).default('Skinfinity'),
+    APP_VERSION: z.string().trim().min(1).default('0.1.0'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     API_PREFIX: z.string().trim().min(1).default('api/v1'),
-    APP_NAME: z.string().trim().min(1).default('Skinfinity'),
 
     MONGODB_URI: z.string().trim().optional().default(''),
     MONGODB_DATABASE: z.string().trim().min(1).default('skinfinity_dev'),
@@ -19,15 +20,30 @@ const envSchema = z
     BUYER_WEB_URL: z.string().url().default('http://localhost:5173'),
     SELLER_WEB_URL: z.string().url().default('http://localhost:5174'),
     ADMIN_WEB_URL: z.string().url().default('http://localhost:5175'),
+    CORS_ALLOWED_ORIGINS: z.string().trim().optional().default(''),
 
     JWT_ACCESS_SECRET: z.string().trim().optional().default(''),
     JWT_REFRESH_SECRET: z.string().trim().optional().default(''),
+    JWT_ACCESS_EXPIRY: z.string().trim().default('15m'),
+    JWT_REFRESH_EXPIRY: z.string().trim().default('7d'),
 
+    RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
+    RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(1).max(10_000).default(100),
+
+    MAX_REQUEST_BODY_MB: z.coerce.number().positive().max(10).default(1),
     MAX_IMAGE_UPLOAD_MB: z.coerce.number().positive().max(20).default(2),
     MAX_DOCUMENT_UPLOAD_MB: z.coerce.number().positive().max(25).default(5),
+
     STORAGE_WARNING_INFO_PCT: z.coerce.number().min(1).max(99).default(60),
     STORAGE_WARNING_HIGH_PCT: z.coerce.number().min(1).max(99).default(80),
     STORAGE_WARNING_CRITICAL_PCT: z.coerce.number().min(1).max(100).default(90),
+
+    LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug', 'verbose']).default('debug'),
+    SWAGGER_ENABLED: z
+      .enum(['true', 'false'])
+      .optional()
+      .default('true')
+      .transform((value) => value === 'true'),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
@@ -66,4 +82,12 @@ export function validateEnv(config: Record<string, unknown>): AppEnv {
     throw new Error(`Invalid environment configuration: ${formatted}`);
   }
   return result.data;
+}
+
+export function resolveAllowedCorsOrigins(env: Pick<AppEnv, 'BUYER_WEB_URL' | 'SELLER_WEB_URL' | 'ADMIN_WEB_URL' | 'CORS_ALLOWED_ORIGINS'>): string[] {
+  const configured = env.CORS_ALLOWED_ORIGINS
+    ? env.CORS_ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
+    : [];
+  const defaults = [env.BUYER_WEB_URL, env.SELLER_WEB_URL, env.ADMIN_WEB_URL];
+  return Array.from(new Set([...configured, ...defaults]));
 }

@@ -26,6 +26,13 @@ const envSchema = z
     JWT_REFRESH_SECRET: z.string().trim().optional().default(''),
     JWT_ACCESS_EXPIRY: z.string().trim().default('15m'),
     JWT_REFRESH_EXPIRY: z.string().trim().default('7d'),
+    MFA_ENCRYPTION_KEY: z.string().trim().optional().default(''),
+    AUTH_COOKIE_SECURE: z
+      .enum(['true', 'false'])
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true'),
+    AUTH_COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
 
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
     RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(1).max(10_000).default(100),

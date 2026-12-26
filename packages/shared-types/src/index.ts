@@ -2,6 +2,56 @@ export type EntityId = string;
 
 export type UserRole = 'buyer' | 'seller' | 'admin';
 
+export type PortalContext = 'BUYER' | 'SELLER' | 'ADMIN';
+
+export type AccountStatus =
+  | 'ACTIVE'
+  | 'SUSPENDED'
+  | 'DEACTIVATED'
+  | 'DELETION_PENDING'
+  | 'DELETED';
+
+export interface SellerMembershipSummary {
+  sellerId: string;
+  storeName: string;
+  storeSlug: string;
+  sellerRole: 'SELLER_OWNER' | 'SELLER_MANAGER' | 'SELLER_STAFF';
+  verificationStatus: 'DRAFT' | 'PENDING' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
+  accountStatus: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+}
+
+export interface AuthenticatedUser {
+  id: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  roles: string[];
+  permissions: string[];
+  accountStatus: AccountStatus;
+  emailVerified: boolean;
+  mfaEnabled: boolean;
+  sellerMemberships?: SellerMembershipSummary[];
+}
+
+export interface AuthSessionResponse {
+  user: AuthenticatedUser;
+  accessToken: string;
+  expiresInSeconds: number;
+  portalContext: PortalContext;
+  mfaRequired?: boolean;
+  mfaEnrollmentRequired?: boolean;
+  mfaChallengeToken?: string;
+}
+
+export interface SessionSummary {
+  id: string;
+  portalContext: PortalContext;
+  deviceInfo?: string;
+  lastActivityAt: string;
+  createdAt: string;
+  isCurrent: boolean;
+}
+
 export interface HealthResponse {
   status: 'ok';
   service: string;

@@ -1,16 +1,96 @@
 import { z } from 'zod';
 
-export const emailSchema = z.string().trim().email('Enter a valid email address');
+export const emailSchema = z.string().trim().email('Enter a valid email address').max(254);
 
+// NIST/OWASP passphrase-friendly password rules (min 15 chars, allows spaces, no silent truncation)
 export const passwordSchema = z
   .string()
-  .min(8, 'Password must be at least 8 characters long')
+  .min(15, 'Password must be at least 15 characters long')
+  .max(128, 'Password must not exceed 128 characters');
+
+export const loginPasswordSchema = z
+  .string()
+  .min(1, 'Password is required')
   .max(128, 'Password is too long');
 
 export const indianPinCodeSchema = z
   .string()
   .trim()
   .regex(/^[1-9][0-9]{5}$/, 'Enter a valid 6-digit Indian PIN code');
+
+export const registerSchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'Full name is required').max(120),
+    email: emailSchema,
+    phone: z.string().trim().max(20).optional().or(z.literal('')),
+    password: passwordSchema,
+    confirmPassword: z.string(),
+    acceptTerms: z.literal(true, {
+      errorMap: () => ({ message: 'You must accept the terms and conditions' }),
+    }),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: loginPasswordSchema,
+});
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: loginPasswordSchema,
+    newPassword: passwordSchema,
+    confirmNewPassword: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    message: 'New passwords do not match',
+    path: ['confirmNewPassword'],
+  });
+
+export const sellerRegisterSchema = z.object({
+  fullName: z.string().trim().min(2, 'Owner name is required').max(120).optional(),
+  email: emailSchema.optional(),
+  password: passwordSchema.optional(),
+  phone: z.string().trim().max(20).optional().or(z.literal('')),
+  businessName: z.string().trim().min(2, 'Business name is required').max(160),
+  storeName: z.string().trim().min(2, 'Store name is required').max(120),
+  businessType: z
+    .enum(['INDIVIDUAL', 'PROPRIETORSHIP', 'PARTNERSHIP', 'LLP', 'PRIVATE_LIMITED', 'OTHER'])
+    .default('INDIVIDUAL'),
+  acceptTerms: z.literal(true, {
+    errorMap: () => ({ message: 'You must accept the seller terms' }),
+  }),
+});
+
+export const profileUpdateSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
+  phone: z.string().trim().max(20).optional().or(z.literal('')),
+});
+
+export const addressSchema = z.object({
+  recipientName: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(7).max(20),
+  addressLine1: z.string().trim().min(3).max(200),
+  addressLine2: z.string().trim().max(200).optional(),
+  landmark: z.string().trim().max(120).optional(),
+  city: z.string().trim().min(2).max(80),
+  district: z.string().trim().max(80).optional(),
+  state: z.string().trim().min(2).max(80),
+  pinCode: indianPinCodeSchema,
+  country: z.string().trim().length(2).default('IN'),
+  addressType: z.enum(['HOME', 'WORK', 'OTHER']).default('HOME'),
+  isDefault: z.boolean().default(false),
+});
+
+export const mfaCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit authenticator code'),
+});
 
 export const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -23,3 +103,8 @@ export const healthResponseSchema = z.object({
 });
 
 export type PaginationInput = z.infer<typeof paginationSchema>;
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type SellerRegisterInput = z.infer<typeof sellerRegisterSchema>;
+export type AddressInput = z.infer<typeof addressSchema>;

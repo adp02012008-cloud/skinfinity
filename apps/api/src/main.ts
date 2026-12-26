@@ -2,6 +2,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import express from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
@@ -28,6 +29,7 @@ async function bootstrap(): Promise<void> {
     CORS_ALLOWED_ORIGINS: configService.get('CORS_ALLOWED_ORIGINS', { infer: true }),
   });
 
+  app.use(cookieParser());
   app.use(express.json({ limit: `${maxBodyMb}mb` }));
   app.use(express.urlencoded({ extended: true, limit: `${maxBodyMb}mb` }));
 

@@ -1,6 +1,16 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { BuyerLayout } from '../layouts/BuyerLayout';
+import { BuyerLoginPage, BuyerRegisterPage } from '../pages/AuthPages';
 import { HomePage, PlaceholderPage } from '../pages/Pages';
+import { useAuthStore } from '../stores/authStore';
+
+function ProtectedBuyerRoute({ children }: { children: React.ReactNode }) {
+  const user = useAuthStore((state) => state.user);
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+}
 
 export const router = createBrowserRouter([
   {
@@ -26,22 +36,49 @@ export const router = createBrowserRouter([
           />
         ),
       },
+      { path: 'login', element: <BuyerLoginPage /> },
+      { path: 'register', element: <BuyerRegisterPage /> },
       {
-        path: 'login',
+        path: 'account',
         element: (
-          <PlaceholderPage
-            title="Buyer Login"
-            description="Foundation page for buyer authentication. Argon2id + JWT authentication will be implemented in Phase 5."
-          />
+          <ProtectedBuyerRoute>
+            <PlaceholderPage
+              title="My Account"
+              description="Authenticated buyer account hub (profile, addresses, security, sessions)."
+            />
+          </ProtectedBuyerRoute>
         ),
       },
       {
-        path: 'register',
+        path: 'account/profile',
         element: (
-          <PlaceholderPage
-            title="Buyer Registration"
-            description="Foundation page for creating a new buyer account. Implemented in Phase 5."
-          />
+          <ProtectedBuyerRoute>
+            <PlaceholderPage title="Profile" description="Manage your Sk infinity buyer profile." />
+          </ProtectedBuyerRoute>
+        ),
+      },
+      {
+        path: 'account/addresses',
+        element: (
+          <ProtectedBuyerRoute>
+            <PlaceholderPage title="Addresses" description="Manage your saved delivery addresses." />
+          </ProtectedBuyerRoute>
+        ),
+      },
+      {
+        path: 'account/security',
+        element: (
+          <ProtectedBuyerRoute>
+            <PlaceholderPage title="Security" description="Change password and manage account deletion requests." />
+          </ProtectedBuyerRoute>
+        ),
+      },
+      {
+        path: 'account/sessions',
+        element: (
+          <ProtectedBuyerRoute>
+            <PlaceholderPage title="Active Sessions" description="View and revoke active login sessions." />
+          </ProtectedBuyerRoute>
         ),
       },
     ],

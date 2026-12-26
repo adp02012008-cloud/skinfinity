@@ -17,10 +17,23 @@ export class Session {
 
   @Prop({
     type: String,
-    enum: ['ACTIVE', 'ROTATED', 'REVOKED', 'EXPIRED'],
+    enum: ['BUYER', 'SELLER', 'ADMIN'],
+    default: 'BUYER',
+  })
+  portalContext: string;
+
+  @Prop({ default: false })
+  mfaVerified: boolean;
+
+  @Prop({
+    type: String,
+    enum: ['ACTIVE', 'ROTATED', 'REVOKED', 'EXPIRED', 'COMPROMISED'],
     default: 'ACTIVE',
   })
   status: string;
+
+  @Prop({ default: () => new Date() })
+  lastActivityAt: Date;
 
   @Prop({ required: true })
   expiresAt: Date;
@@ -30,6 +43,9 @@ export class Session {
 
   @Prop()
   revokedAt?: Date;
+
+  @Prop({ trim: true, maxlength: 160 })
+  revocationReason?: string;
 }
 
 export const SessionSchema = SchemaFactory.createForClass(Session);

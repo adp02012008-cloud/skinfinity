@@ -1,28 +1,27 @@
 # Project Progress
 
 ## Phase 1 — Software Installation and Account Creation
-- **Status:** Environment verified (Windows 11, Node v20.18.0, npm 10.8.2, Git 2.51.0, VS Code 1.132.0, `pnpm` 12.31.0).
-- **Pending user action:** Confirm MongoDB Compass installation and free accounts.
+- **Status:** Environment verified (Windows 11, Node v20.18.0, pnpm 12.31.0, Git 2.51.0, VS Code 1.132.0).
 
 ## Phase 2 — Monorepo and Project Foundation
-- **Status:** Completed and pushed (`39f4fa2`, `e9bb037` — Sk infinity branding).
+- **Status:** Completed and pushed (`39f4fa2`, `e9bb037` — Sk infinity).
 
 ## Phase 3 — MongoDB Database Design and Mongoose Implementation
-- **Status:** Partially completed (`5bc8b7a` — all 51 schemas, infrastructure, scripts, unit tests, docs pushed; live Atlas integration tests await `MONGODB_URI` / `MONGODB_TEST_URI` in `apps/api/.env`).
+- **Status:** Partially completed (`5bc8b7a` — 51 schemas + unit tests + docs pushed; live Atlas integration tests await `MONGODB_URI`).
 
 ## Phase 4 — NestJS Backend Foundation and API Architecture
-- **Status:** Implemented and verified locally.
-- **Added:**
-  - `@nestjs/throttler` in-process rate limiting (no Redis).
-  - `RequestIdMiddleware` (`X-Request-ID`), `RequestLoggingInterceptor`, upgraded `GlobalExceptionFilter` (standard error envelope + Mongo duplicate key / CastError / ValidationError / ThrottlerException mapping).
-  - `PaginationQueryDto`, `buildPaginationMeta`, `ParseObjectIdPipe`, `escapeRegex`, `buildSortSpec`, `ERROR_CODES`, metadata-only auth decorators (`@Public`, `@RequireRoles`, `@RequirePermissions`), typed `DomainEvent` interface.
-  - Body size limits (`MAX_REQUEST_BODY_MB`), validated CORS allowlist (`resolveAllowedCorsOrigins`), `SWAGGER_ENABLED` flag.
-  - `GET /api/v1/health/ready` returns HTTP `503` when DB is not connected.
-  - Upgraded `@marketplace/shared-types` and `@marketplace/api-client` (timeouts, query encoding, error envelope parsing).
-  - Unit tests (`common.spec.ts`) and Supertest e2e tests (`test/foundation.e2e-spec.ts`).
-  - Architecture & API docs (`docs/architecture/backend-architecture.md`, `security-foundation.md`, `docs/api/conventions.md`, `roadmap.md`).
-- **Blocked / Pending user action:**
-  - Add MongoDB Atlas `MONGODB_URI` / `MONGODB_TEST_URI` to `apps/api/.env` for live DB checks and integration tests.
+- **Status:** Completed and pushed (`100dc4b` — Throttler, RequestId, RequestLogging, GlobalExceptionFilter, Pagination, e2e tests).
+
+## Phase 5 — Authentication, Authorisation, RBAC and Security
+- **Status:** **Partially completed** (backend auth services, RBAC guards, TOTP MFA, `pnpm admin:create`, buyer/seller/admin auth UIs, shared types/validation, and unit security tests implemented; **live MongoDB-backed auth integration tests remain blocked until `MONGODB_URI` & secrets are added to `apps/api/.env`**).
+- **Implemented:**
+  - Pure-WASM Argon2id (`hash-wasm`), CSPRNG opaque rotating refresh tokens (`HttpOnly` cookie, SHA-256 hash in MongoDB, reuse detection revoking token family).
+  - Portal-scoped JWT access tokens (`15m` buyer/seller, `10m` admin, strict issuer/audience/typ).
+  - Self-contained RFC 6238 TOTP MFA (`TotpService`) + local QR codes (`qrcode`) + AES-256-GCM encryption + single-use recovery codes.
+  - Least-privilege RBAC matrix for all 12 roles + `JwtAuthGuard`, `RolesGuard`, `PermissionsGuard`, `SellerOwnershipGuard`.
+  - Auth UIs across `apps/buyer`, `apps/seller`, and `apps/admin` with memory-only access tokens and protected routes.
+  - Deferred honestly: real email/SMS delivery for password reset & email verification.
+- **Pending user action:** Add `MONGODB_URI`, `JWT_ACCESS_SECRET` (32+ chars), and `MFA_ENCRYPTION_KEY` (16+ chars) in `apps/api/.env`, then run `pnpm admin:create`.
 
 ## Next Phase
-- **Phase 5 — Authentication, Authorisation and Security**
+- **Phase 6 — MongoDB GridFS File Storage System**

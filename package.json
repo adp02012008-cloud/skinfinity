@@ -17,6 +17,7 @@
     "db:seed": "pnpm --filter @marketplace/api db:seed",
     "db:indexes": "pnpm --filter @marketplace/api db:indexes",
     "db:check": "pnpm --filter @marketplace/api db:check",
+    "admin:create": "pnpm --filter @marketplace/api admin:create",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

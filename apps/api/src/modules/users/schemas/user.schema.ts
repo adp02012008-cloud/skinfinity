@@ -30,7 +30,7 @@ export class User {
 
   @Prop({
     type: String,
-    enum: ['ACTIVE', 'SUSPENDED', 'DEACTIVATED', 'DELETED'],
+    enum: ['ACTIVE', 'SUSPENDED', 'DEACTIVATED', 'DELETION_PENDING', 'DELETED'],
     default: 'ACTIVE',
   })
   accountStatus: string;
@@ -42,7 +42,29 @@ export class User {
   profileImageAssetId?: Types.ObjectId;
 
   @Prop()
+  passwordChangedAt?: Date;
+
+  @Prop()
   lastLoginAt?: Date;
+
+  @Prop({ default: 0, min: 0, select: false })
+  failedLoginAttempts: number;
+
+  @Prop({ select: false })
+  loginThrottledUntil?: Date;
+
+  // Admin MFA fields (secrets & recovery hashes strictly excluded from default projections)
+  @Prop({ default: false })
+  mfaEnabled: boolean;
+
+  @Prop({ select: false })
+  mfaSecretEncrypted?: string;
+
+  @Prop({ type: [String], default: [], select: false })
+  mfaRecoveryCodeHashes: string[];
+
+  @Prop({ select: false })
+  mfaLastUsedStep?: number;
 
   @Prop({
     type: String,

@@ -26,7 +26,7 @@ export const registerSchema = z
     password: passwordSchema,
     confirmPassword: z.string(),
     acceptTerms: z.literal(true, {
-      errorMap: () => ({ message: 'You must accept the terms and conditions' }),
+      message: 'You must accept the terms and conditions',
     }),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -61,7 +61,7 @@ export const sellerRegisterSchema = z.object({
     .enum(['INDIVIDUAL', 'PROPRIETORSHIP', 'PARTNERSHIP', 'LLP', 'PRIVATE_LIMITED', 'OTHER'])
     .default('INDIVIDUAL'),
   acceptTerms: z.literal(true, {
-    errorMap: () => ({ message: 'You must accept the seller terms' }),
+    message: 'You must accept the seller terms',
   }),
 });
 

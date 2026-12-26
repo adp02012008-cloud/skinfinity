@@ -212,3 +212,26 @@
 - **Readiness**: `LOCAL_DEVELOPMENT_READY = READY`, `PHASE_16_COMPLETE = READY`, `READY_FOR_PHASE_18_PREPARATION = READY`, `READY_FOR_COMMERCIAL_LAUNCH = NOT_READY`.
 
 
+## Phase 18 — Deployment Preparation, Zod 4 Security Migration & Clean Audit (Partially Completed — Pending Manual Cloud Linking)
+
+- **Runtime verified**: Node.js is now **`v26.15.1`** (zero pnpm engine warnings); `pnpm@12.31.0`.
+- **Zod 4 migration (`pnpm audit --prod`: 1 → 0 vulnerabilities — `No known vulnerabilities found`)**:
+  - Upgraded `zod` `3.25.76 → 4.6.7` across `packages/validation`, `apps/api`, `apps/buyer`, `apps/seller`, and `apps/admin`.
+  - Upgraded `@hookform/resolvers` `3.10.0 → 7.0.29` in Buyer, Seller, and Admin.
+  - Updated `z.literal(true, { errorMap })` → `{ message }` in `packages/validation/src/index.ts`.
+- **Deployment configuration created (₹0, no secrets committed)**:
+  - `apps/buyer/vercel.json`, `apps/seller/vercel.json`, `apps/admin/vercel.json` (SPA fallback rewrites, `X-Robots-Tag: noindex, nofollow`, security headers, `Cache-Control: private, no-store` on Seller & Admin).
+  - `render.yaml` (Render free Blueprint, Node `24`, `/api/v1/health`, `NODE_ENV=production`, `PAYMENT_MODE=sandbox`, `ENABLE_LIVE_PAYMENTS=false`, `ENABLE_LIVE_SETTLEMENTS=false`, `ENABLE_PAYMENT_SIMULATOR=false`, `SWAGGER_ENABLED=false`).
+  - `apps/api/src/main.ts`: Explicitly binds `app.listen(port, '0.0.0.0')` for container/cloud routing.
+  - `docs/deployment/deployed-urls.md`: Step-by-step manual provisioning guide (no fabricated URLs).
+- **Verification**:
+  - `pnpm audit --prod`: **`No known vulnerabilities found` (0 vulnerabilities)**.
+  - `BUNDLE_SECRET_SCAN_CLEAN`: 0 secret matches in `apps/{buyer,seller,admin}/dist/assets/*.js`.
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)**
+  - `pnpm test`: **14/14** (`76/76` API, `3/3` utilities)
+  - `pnpm --filter @marketplace/api test:e2e`: **2/2 suites, 5/5 tests**
+  - `pnpm --filter @marketplace/api test:live` (`skinfinity_test`): **7/7 suites, 19/19 tests**
+- **Honest blocker**: Actual cloud provisioning on Vercel, Render, and MongoDB Atlas (`skinfinity_staging` DB user) requires the owner's private cloud logins/tokens and cannot be executed by this assistant. No external URLs were fabricated.
+
+
+

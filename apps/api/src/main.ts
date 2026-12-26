@@ -78,7 +78,7 @@ async function bootstrap(): Promise<void> {
     logger.log(`Swagger docs available at http://localhost:${port}/api/docs`);
   }
 
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   logger.log(`${appName} API running at http://localhost:${port}/${apiPrefix}`);
 }
 

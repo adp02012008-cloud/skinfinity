@@ -1,7 +1,9 @@
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { SellerLayout } from '../layouts/SellerLayout';
 import { SellerLoginPage, SellerStatusPage } from '../pages/AuthPages';
-import { DashboardPage, SellerPlaceholderPage } from '../pages/Pages';
+import { OnboardingPage } from '../pages/OnboardingPage';
+import { DashboardPage } from '../pages/Pages';
+import { AddProductPage, SellerSectionPage } from '../pages/ProductsPages';
 import { useSellerAuthStore } from '../stores/authStore';
 
 function ProtectedSellerRoute({ children }: { children: React.ReactNode }) {
@@ -26,26 +28,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: 'login', element: <SellerLoginPage /> },
-      {
-        path: 'register',
-        element: (
-          <SellerStatusPage
-            title="Seller Registration"
-            badge="Onboarding"
-            description="Seller registration connects to POST /api/v1/seller/register. New stores start as PENDING and cannot publish products until approved by an administrator."
-          />
-        ),
-      },
-      {
-        path: 'onboarding',
-        element: (
-          <SellerStatusPage
-            title="Business Onboarding"
-            badge="Draft"
-            description="Complete your business details and verification documents (GridFS upload arrives in Phase 6)."
-          />
-        ),
-      },
+      { path: 'register', element: <OnboardingPage /> },
+      { path: 'onboarding', element: <OnboardingPage /> },
       {
         path: 'verification-pending',
         element: (
@@ -62,7 +46,7 @@ export const router = createBrowserRouter([
           <SellerStatusPage
             title="Verification Rejected"
             badge="Action Required"
-            description="Review the rejection reason and update your business submission."
+            description="Review the rejection reason and resubmit corrected onboarding documents."
           />
         ),
       },
@@ -81,7 +65,28 @@ export const router = createBrowserRouter([
         path: 'products',
         element: (
           <ProtectedSellerRoute>
-            <SellerPlaceholderPage title="Products" description="Foundation page for managing seller listings and submitting products for approval." />
+            <SellerSectionPage
+              title="Products"
+              description="Manage your draft, pending, approved, and rejected product submissions."
+              emptyTitle="No products yet"
+              emptyDescription="Create your first product draft or list an approved master product."
+              actionTo="/products/new"
+              actionLabel="Add Product"
+            />
+          </ProtectedSellerRoute>
+        ),
+      },
+      { path: 'products/new', element: <ProtectedSellerRoute><AddProductPage /></ProtectedSellerRoute> },
+      {
+        path: 'listings',
+        element: (
+          <ProtectedSellerRoute>
+            <SellerSectionPage
+              title="Seller Listings"
+              description="Set your independent SKUs, selling prices (in paise/INR), and active status."
+              emptyTitle="No listings yet"
+              emptyDescription="Add a listing for an approved product to start selling on Sk infinity."
+            />
           </ProtectedSellerRoute>
         ),
       },
@@ -89,7 +94,12 @@ export const router = createBrowserRouter([
         path: 'inventory',
         element: (
           <ProtectedSellerRoute>
-            <SellerPlaceholderPage title="Inventory" description="Foundation page for tracking stock quantities and low-stock alerts." />
+            <SellerSectionPage
+              title="Inventory Management"
+              description="Track available vs. reserved stock, safety-stock thresholds, and movement history."
+              emptyTitle="No inventory records"
+              emptyDescription="Inventory records are created automatically when you create a listing."
+            />
           </ProtectedSellerRoute>
         ),
       },
@@ -97,23 +107,120 @@ export const router = createBrowserRouter([
         path: 'orders',
         element: (
           <ProtectedSellerRoute>
-            <SellerPlaceholderPage title="Orders" description="Foundation page for accepting, packing, shipping, and confirming seller-managed deliveries." />
+            <SellerSectionPage
+              title="Orders"
+              badge="Phase 10 & 12"
+              description="Seller order acceptance, packing, and self-managed delivery tracking."
+              emptyTitle="Order processing opens in Phase 10"
+              emptyDescription="No fabricated orders are shown. Real multi-seller orders connect in Phase 10."
+            />
           </ProtectedSellerRoute>
         ),
       },
       {
-        path: 'earnings',
+        path: 'returns',
         element: (
           <ProtectedSellerRoute>
-            <SellerPlaceholderPage title="Earnings & Settlements" description="Foundation page for commission history, ledger entries, and settlement payouts." />
+            <SellerSectionPage
+              title="Returns"
+              badge="Phase 13"
+              description="Review item-level return requests and refund statuses."
+              emptyTitle="Returns workflow opens in Phase 13"
+              emptyDescription="No return requests exist yet."
+            />
           </ProtectedSellerRoute>
         ),
       },
       {
-        path: 'settings',
+        path: 'finance/earnings',
         element: (
           <ProtectedSellerRoute>
-            <SellerPlaceholderPage title="Settings" description="Foundation page for business profile, delivery coverage, and account settings." />
+            <SellerSectionPage
+              title="Earnings & Settlements"
+              badge="Phase 11"
+              description="Commission breakdown, financial ledger, and payout settlements."
+              emptyTitle="Finance engine opens in Phase 11"
+              emptyDescription="No fabricated balances or payouts are displayed."
+            />
+          </ProtectedSellerRoute>
+        ),
+      },
+      {
+        path: 'business/profile',
+        element: (
+          <ProtectedSellerRoute>
+            <SellerSectionPage
+              title="Business Profile"
+              description="Manage store display name, branding logo/banner, and contact details."
+              emptyTitle="Connect MongoDB to edit store profile"
+              emptyDescription="Powered by GET/PATCH /api/v1/seller/profile."
+            />
+          </ProtectedSellerRoute>
+        ),
+      },
+      {
+        path: 'business/documents',
+        element: (
+          <ProtectedSellerRoute>
+            <SellerSectionPage
+              title="Verification Documents"
+              description="Upload and track business verification documents stored privately in GridFS."
+              emptyTitle="No documents uploaded"
+              emptyDescription="Powered by GET/POST /api/v1/seller/documents."
+            />
+          </ProtectedSellerRoute>
+        ),
+      },
+      {
+        path: 'business/staff',
+        element: (
+          <ProtectedSellerRoute>
+            <SellerSectionPage
+              title="Staff Management"
+              description="Manage SELLER_OWNER, SELLER_MANAGER, and SELLER_STAFF memberships."
+              emptyTitle="No additional staff members"
+              emptyDescription="Powered by GET/PATCH/DELETE /api/v1/seller/staff."
+            />
+          </ProtectedSellerRoute>
+        ),
+      },
+      {
+        path: 'settings/delivery',
+        element: (
+          <ProtectedSellerRoute>
+            <SellerSectionPage
+              title="Delivery Settings"
+              description="Configure serviceable PIN codes, shipping charges, and estimated delivery days."
+              emptyTitle="No delivery rules configured"
+              emptyDescription="Powered by GET/POST/DELETE /api/v1/seller/serviceability."
+            />
+          </ProtectedSellerRoute>
+        ),
+      },
+      {
+        path: 'notifications',
+        element: (
+          <ProtectedSellerRoute>
+            <SellerSectionPage
+              title="Notifications"
+              description="MongoDB-backed in-app notifications for seller verification and products."
+              emptyTitle="You're all caught up"
+              emptyDescription="Notifications are delivered via GET /api/v1/notifications."
+            />
+          </ProtectedSellerRoute>
+        ),
+      },
+      {
+        path: 'support',
+        element: (
+          <ProtectedSellerRoute>
+            <SellerSectionPage
+              title="Support"
+              badge="Phase 13"
+              description="Seller support tickets and dispute resolution."
+              emptyTitle="Support portal opens in Phase 13"
+              emptyDescription="Contact Skinfinity admin for urgent issues during development."
+            />
           </ProtectedSellerRoute>
         ),
       },

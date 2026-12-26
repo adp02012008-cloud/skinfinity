@@ -33,12 +33,21 @@ import {
 } from './dto/auth.dto';
 import { CurrentUser, JwtAuthGuard, type AuthContext } from './guards/auth.guards';
 import { AuthService } from './services/auth.service';
+import type { PortalContext } from '@marketplace/shared-types';
 
-const REFRESH_COOKIE_NAME = 'skinfinity_rt';
+const REFRESH_COOKIE_BY_PORTAL: Record<PortalContext, string> = {
+  BUYER: 'skinfinity_buyer_rt',
+  SELLER: 'skinfinity_seller_rt',
+  ADMIN: 'skinfinity_admin_rt',
+};
 
-function setRefreshCookie(res: Response, token: string | undefined): void {
+function getRefreshCookieName(portal: PortalContext): string {
+  return REFRESH_COOKIE_BY_PORTAL[portal] ?? REFRESH_COOKIE_BY_PORTAL.BUYER;
+}
+
+function setRefreshCookie(res: Response, portal: PortalContext, token: string | undefined): void {
   if (!token) return;
-  res.cookie(REFRESH_COOKIE_NAME, token, {
+  res.cookie(getRefreshCookieName(portal), token, {
     httpOnly: true,
     secure: process.env.AUTH_COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production',
     sameSite: (process.env.AUTH_COOKIE_SAME_SITE as 'lax' | 'strict' | 'none') || 'lax',
@@ -47,8 +56,16 @@ function setRefreshCookie(res: Response, token: string | undefined): void {
   });
 }
 
-function clearRefreshCookie(res: Response): void {
-  res.clearCookie(REFRESH_COOKIE_NAME, { path: '/api/v1/auth' });
+function clearRefreshCookie(res: Response, portal: PortalContext): void {
+  res.clearCookie(getRefreshCookieName(portal), { path: '/api/v1/auth' });
+}
+
+function parsePortalHeader(raw: string | string[] | undefined): PortalContext {
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.toUpperCase();
+  if (value === 'SELLER' || value === 'ADMIN') {
+    return value;
+  }
+  return 'BUYER';
 }
 
 @ApiTags('Authentication')
@@ -62,7 +79,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Register a new buyer account' })
   async register(@Body() dto: RegisterDto, @Req() req: RequestWithId, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.registerBuyer(dto, req.headers['user-agent'], req.requestId);
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, 'BUYER', result.rawRefreshToken);
     return { success: true, data: result.response };
   }
 
@@ -73,7 +90,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Sign in (buyer portal)' })
   async login(@Body() dto: LoginDto, @Req() req: RequestWithId, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.login(dto, 'BUYER', req.headers['user-agent'], req.requestId);
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, 'BUYER', result.rawRefreshToken);
     return { success: true, data: result.response };
   }
 
@@ -87,7 +104,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.registerSeller(dto, undefined, req.headers['user-agent'], req.requestId);
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, 'SELLER', result.rawRefreshToken);
     return { success: true, data: { ...result.response, seller: result.seller } };
   }
 
@@ -98,7 +115,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Sign in (seller portal)' })
   async sellerLogin(@Body() dto: LoginDto, @Req() req: RequestWithId, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.login(dto, 'SELLER', req.headers['user-agent'], req.requestId);
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, 'SELLER', result.rawRefreshToken);
     return { success: true, data: result.response };
   }
 
@@ -133,7 +150,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.confirmAdminMfaEnrollment(dto, req.headers['user-agent'], req.requestId);
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, 'ADMIN', result.rawRefreshToken);
     return { success: true, data: { ...result.response, recoveryCodes: result.recoveryCodes } };
   }
 
@@ -148,7 +165,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.verifyAdminMfa(dto, req.headers['user-agent'], req.requestId);
-    setRefreshCookie(res, result.rawRefreshToken);
+    setRefreshCookie(res, 'ADMIN', result.rawRefreshToken);
     return { success: true, data: result.response };
   }
 
@@ -158,9 +175,11 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate refresh token and issue new access token' })
   async refresh(@Req() req: RequestWithId & Request, @Res({ passthrough: true }) res: Response) {
+    const portal = parsePortalHeader(req.headers['x-portal-context']);
     const cookies = (req as Request & { cookies?: Record<string, string> }).cookies;
-    const result = await this.authService.rotateRefreshToken(cookies?.[REFRESH_COOKIE_NAME], req.headers['user-agent'], req.requestId);
-    setRefreshCookie(res, result.rawRefreshToken);
+    const cookieToken = cookies?.[getRefreshCookieName(portal)];
+    const result = await this.authService.rotateRefreshToken(cookieToken, req.headers['user-agent'], req.requestId);
+    setRefreshCookie(res, result.response.portalContext, result.rawRefreshToken);
     return { success: true, data: result.response };
   }
 
@@ -171,7 +190,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Revoke current session and clear cookie' })
   async logout(@CurrentUser() user: AuthContext, @Req() req: RequestWithId, @Res({ passthrough: true }) res: Response) {
     await this.authService.logout(user.sessionId, user.userId, req.requestId);
-    clearRefreshCookie(res);
+    clearRefreshCookie(res, user.portal);
     return { success: true, data: { loggedOut: true } };
   }
 
@@ -182,7 +201,9 @@ export class AuthController {
   @ApiOperation({ summary: 'Revoke all active sessions for current user' })
   async logoutAll(@CurrentUser() user: AuthContext, @Req() req: RequestWithId, @Res({ passthrough: true }) res: Response) {
     await this.authService.logoutAll(user.userId, req.requestId);
-    clearRefreshCookie(res);
+    clearRefreshCookie(res, 'BUYER');
+    clearRefreshCookie(res, 'SELLER');
+    clearRefreshCookie(res, 'ADMIN');
     return { success: true, data: { loggedOutAll: true } };
   }
 

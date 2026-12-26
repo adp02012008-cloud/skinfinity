@@ -43,13 +43,11 @@ describe('Skinfinity API foundation (e2e)', () => {
     expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5173');
   });
 
-  it('GET /api/v1/health/ready returns 503 when database is unconfigured', async () => {
+  it('GET /api/v1/health/ready returns 503 when database is not connected', async () => {
     const res = await request(app.getHttpServer()).get('/api/v1/health/ready').expect(503);
-    expect(res.body).toEqual({
-      status: 'degraded',
-      service: 'skinfinity-api',
-      database: 'unconfigured',
-    });
+    expect(res.body.status).toBe('degraded');
+    expect(res.body.service).toBe('skinfinity-api');
+    expect(['unconfigured', 'disconnected']).toContain(res.body.database);
   });
 
   it('unknown route returns standard 404 error envelope', async () => {

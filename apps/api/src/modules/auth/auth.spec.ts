@@ -51,6 +51,24 @@ describe('Phase 5 auth, RBAC, MFA & security services', () => {
     expect(replay.valid).toBe(false);
   });
 
+  it('matches official RFC 6238 Appendix B SHA-1 test vectors (6-digit truncation)', () => {
+    const totp = new TotpService();
+    // Base32 encoding of ASCII "12345678901234567890"
+    const rfcSecretBase32 = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    const vectors: Array<[number, string]> = [
+      [59, '287082'],
+      [1_111_111_109, '081804'],
+      [1_111_111_111, '050471'],
+      [1_234_567_890, '005924'],
+      [2_000_000_000, '279037'],
+      [20_000_000_000, '353130'],
+    ];
+    for (const [unixSeconds, expected6] of vectors) {
+      const step = Math.floor(unixSeconds / 30);
+      expect(totp.generateCodeForStep(rfcSecretBase32, step)).toBe(expected6);
+    }
+  });
+
   it('signs and strictly verifies portal-scoped JWT access tokens', () => {
     const config = new ConfigService({
       JWT_ACCESS_SECRET: 'super-strong-test-jwt-secret-key-at-least-32-chars',

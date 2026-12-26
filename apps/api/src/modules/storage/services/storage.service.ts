@@ -14,6 +14,8 @@ import { Types, type Model } from 'mongoose';
 import { ERROR_CODES } from '../../../common/constants/error-codes';
 import type { AppEnv } from '../../../config/env.validation';
 import type { AuthContext } from '../../auth/guards/auth.guards';
+import type { ProductDocument } from '../../catalog/schemas/product.schema';
+import type { SellerDocument } from '../../sellers/schemas/seller.schema';
 import { GridFsProvider } from '../providers/gridfs.provider';
 import type { FileAssetDocument } from '../schemas/file-asset.schema';
 import { evaluateStorageThreshold } from '../storage-provider.interface';
@@ -50,6 +52,8 @@ export class StorageService {
     private readonly validationService: FileValidationService,
     private readonly imageProcessing: ImageProcessingService,
     @Optional() @InjectModel('FileAsset') private readonly fileAssetModel?: Model<FileAssetDocument>,
+    @Optional() @InjectModel('Product') private readonly productModel?: Model<ProductDocument>,
+    @Optional() @InjectModel('Seller') private readonly sellerModel?: Model<SellerDocument>,
   ) {}
 
   private requireModel(): Model<FileAssetDocument> {
@@ -206,6 +210,33 @@ export class StorageService {
     if (!asset || asset.status !== 'READY' || asset.accessLevel !== 'PUBLIC' || !asset.gridfsFileId) {
       throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'File not found.' });
     }
+
+    // Live publication check: never rely exclusively on READY + PUBLIC metadata flags.
+    // Suspended sellers or unapproved/archived products must immediately block direct image URLs.
+    if (
+      (asset.category === 'PRODUCT_IMAGE' || asset.category === 'PRODUCT_VARIANT_IMAGE') &&
+      this.productModel
+    ) {
+      const approvedProduct = await this.productModel
+        .findOne({ imageAssetIds: asset._id, approvalStatus: 'APPROVED' })
+        .select('createdBySellerId');
+      if (!approvedProduct) {
+        throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'File not found.' });
+      }
+      if (this.sellerModel) {
+        const eligibleSeller = await this.sellerModel
+          .findOne({
+            _id: approvedProduct.createdBySellerId,
+            verificationStatus: 'APPROVED',
+            accountStatus: 'ACTIVE',
+          })
+          .select('_id');
+        if (!eligibleSeller) {
+          throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'File not found.' });
+        }
+      }
+    }
+
     return {
       asset,
       stream: this.gridFsProvider.openDownloadStream(asset.gridfsFileId.toString()),

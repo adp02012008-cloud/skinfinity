@@ -67,7 +67,7 @@ describe('Returns, Support & Disputes Rules (Phase 13)', () => {
     ).toBe(false);
   });
 
-  it('calculates partial refund from purchase-time net paid snapshot (₹900 / 2 = ₹450)', () => {
+  it('calculates cumulative partial refunds with zero lost paise (₹100 / 3 = 33.33 + 33.33 + 33.34)', () => {
     expect(
       calculatePartialRefundPaise({
         lineTotalPaidPaise: 90000,
@@ -75,6 +75,12 @@ describe('Returns, Support & Disputes Rules (Phase 13)', () => {
         returnedQuantity: 1,
       }),
     ).toBe(45000);
+
+    const u1 = calculatePartialRefundPaise({ lineTotalPaidPaise: 10000, purchasedQuantity: 3, returnedQuantity: 1, previouslyRefundedQuantity: 0 });
+    const u2 = calculatePartialRefundPaise({ lineTotalPaidPaise: 10000, purchasedQuantity: 3, returnedQuantity: 1, previouslyRefundedQuantity: 1 });
+    const u3 = calculatePartialRefundPaise({ lineTotalPaidPaise: 10000, purchasedQuantity: 3, returnedQuantity: 1, previouslyRefundedQuantity: 2 });
+    expect([u1, u2, u3]).toEqual([3333, 3333, 3334]);
+    expect(u1 + u2 + u3).toBe(10000);
   });
 
   it('generates safe unique numbers for returns, tickets, and disputes', () => {

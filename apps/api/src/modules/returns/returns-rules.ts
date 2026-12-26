@@ -80,16 +80,26 @@ export function validateInspectionQuantities(params: {
 }
 
 /**
- * Computes deterministic partial refund value in integer paise from purchase-time snapshots.
- * Never uses current listing price.
+ * Computes deterministic cumulative partial refund value in integer paise from
+ * purchase-time snapshots (never current listing price).
+ *
+ * Example: ₹100.00 (10000 paise) across 3 units returned 1 at a time:
+ *   Unit 1: floor(10000*1/3) - 0    = 3333
+ *   Unit 2: floor(10000*2/3) - 3333 = 3333
+ *   Unit 3: floor(10000*3/3) - 6666 = 3334
+ *   Total = 10000 paise (zero lost paise).
  */
 export function calculatePartialRefundPaise(params: {
   lineTotalPaidPaise: number;
   purchasedQuantity: number;
   returnedQuantity: number;
+  previouslyRefundedQuantity?: number;
 }): number {
   assertNonNegativeIntegerPaise(params.lineTotalPaidPaise, 'lineTotalPaidPaise');
   if (params.purchasedQuantity <= 0 || params.returnedQuantity <= 0) return 0;
-  const capped = Math.min(params.returnedQuantity, params.purchasedQuantity);
-  return Math.floor((params.lineTotalPaidPaise * capped) / params.purchasedQuantity);
+  const prevQty = Math.max(0, Math.min(params.previouslyRefundedQuantity ?? 0, params.purchasedQuantity));
+  const nextQty = Math.min(prevQty + params.returnedQuantity, params.purchasedQuantity);
+  const prevAllocated = Math.floor((params.lineTotalPaidPaise * prevQty) / params.purchasedQuantity);
+  const nextAllocated = Math.floor((params.lineTotalPaidPaise * nextQty) / params.purchasedQuantity);
+  return Math.max(0, nextAllocated - prevAllocated);
 }

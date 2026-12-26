@@ -6,6 +6,7 @@ import { AdminDeliveryPage } from '../pages/DeliveryPages';
 import { AdminLedgerPage, AdminPaymentsPage, AdminRefundsPage, AdminSettlementsPage } from '../pages/FinancePages';
 import { AdminOrderDetailPage, AdminOrdersPage, AdminReservationsPage } from '../pages/OrdersPages';
 import { AdminDisputesPage, AdminReturnsPage, AdminSupportPage } from '../pages/ReturnsSupportPages';
+import { AdminSystemJobsPage } from '../pages/SystemJobsPage';
 import { AdminDashboardPage, AdminPlaceholderPage } from '../pages/Pages';
 import { useAdminAuthStore } from '../stores/authStore';
 
@@ -54,6 +55,8 @@ export const router = createBrowserRouter([
       { path: 'storage', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Storage Management" description="MongoDB GridFS usage monitoring via GET /api/v1/admin/storage/usage." /></ProtectedAdminRoute> },
       { path: 'administrators', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Administrators & Roles" description="Least-privilege role and admin account overview." /></ProtectedAdminRoute> },
       { path: 'audit-logs', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Audit Logs" description="Read-only sensitive action history via GET /api/v1/admin/audit-logs." /></ProtectedAdminRoute> },
+      { path: 'system/jobs', element: <ProtectedAdminRoute><AdminSystemJobsPage /></ProtectedAdminRoute> },
+      { path: 'system/dead-letter', element: <ProtectedAdminRoute><AdminSystemJobsPage /></ProtectedAdminRoute> },
       { path: 'notifications', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Notifications" description="In-app MongoDB-backed admin notifications." /></ProtectedAdminRoute> },
       { path: 'settings', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketplace Settings" description="Non-secret marketplace settings (secret-like keys blocked)." /></ProtectedAdminRoute> },
     ],

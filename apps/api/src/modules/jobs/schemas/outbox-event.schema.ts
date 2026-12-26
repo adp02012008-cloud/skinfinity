@@ -24,6 +24,18 @@ export class OutboxEvent {
   @Prop({ default: 0, min: 0 })
   attemptCount: number;
 
+  @Prop({ trim: true, maxlength: 120 })
+  lockOwner?: string;
+
+  @Prop({ trim: true, maxlength: 120 })
+  leaseToken?: string;
+
+  @Prop()
+  leaseExpiresAt?: Date;
+
+  @Prop({ trim: true, maxlength: 500 })
+  lastError?: string;
+
   @Prop({ required: true, default: () => new Date() })
   scheduledAt: Date;
 

@@ -14,10 +14,16 @@ export class Job {
 
   @Prop({
     type: String,
-    enum: ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED'],
+    enum: ['PENDING', 'PROCESSING', 'RETRY_SCHEDULED', 'COMPLETED', 'FAILED', 'DEAD_LETTER', 'CANCELLED'],
     default: 'PENDING',
   })
   status: string;
+
+  @Prop({ default: 100, min: 1 })
+  priority?: number;
+
+  @Prop({ trim: true, uppercase: true, default: 'SANDBOX', maxlength: 20 })
+  environment?: string;
 
   @Prop({ required: true, default: () => new Date() })
   runAt: Date;
@@ -25,14 +31,23 @@ export class Job {
   @Prop({ default: 0, min: 0 })
   attempts: number;
 
-  @Prop({ default: 3, min: 1, max: 20 })
+  @Prop({ default: 5, min: 1, max: 20 })
   maxAttempts: number;
 
   @Prop({ trim: true, maxlength: 120 })
   lockOwner?: string;
 
+  @Prop({ trim: true, maxlength: 120 })
+  leaseToken?: string;
+
   @Prop()
   leaseExpiresAt?: Date;
+
+  @Prop()
+  heartbeatAt?: Date;
+
+  @Prop()
+  completedAt?: Date;
 
   @Prop({ required: true, trim: true, maxlength: 160 })
   idempotencyKey: string;

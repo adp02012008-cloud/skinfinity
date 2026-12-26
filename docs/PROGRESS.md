@@ -124,3 +124,19 @@
   - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
   - Live Atlas `returns-support-live.integration.spec.ts` (`skinfinity_test`): 1/1 suite, 2/2 tests passed (concurrent `2+2` on `3` units write-skew blocked, sellable-only restock `7+1=8`, duplicate inspection blocked, internal note hidden from buyer/seller, dispute resolution).
 - **Status**: Phase 13 complete (**₹0 budget**, no paid support/courier/SMS/email services, no real money refunded or transferred). Ready for **Phase 14** when requested.
+
+
+## Phase 14 — MongoDB Background Jobs, Outbox, Notifications & Worker Infrastructure (Completed)
+
+- **Cumulative partial refund fix**: Updated `calculatePartialRefundPaise` (`returns-rules.ts`) to allocate cumulatively (`3333 + 3333 + 3334 = 10000` paise for ₹100 / 3 units, zero lost paise).
+- **Schemas extended (backward-compatible)**: `Job` (`RETRY_SCHEDULED`, `DEAD_LETTER`, `priority`, `environment`, `leaseToken`, `heartbeatAt`, `completedAt`) and `OutboxEvent` (`lockOwner`, `leaseToken`, `leaseExpiresAt`, `lastError`).
+- **Backend (`apps/api/src/modules/jobs/`)**: `job-rules.ts`, `jobs.service.ts`, `jobs.controller.ts`, `jobs.module.ts` with allowlisted job types, atomic claiming, lease fencing, stale-worker rejection, exponential backoff with jitter, dead-letter retry/cancel, outbox-to-job deduplication, and ownership-scoped in-app notifications.
+- **Admin UI (`apps/admin`)**: `SystemJobsPage.tsx` (`/system/jobs`, `/system/dead-letter`).
+- **Verification**:
+  - `pnpm build`: 9/9 packages passed.
+  - `pnpm typecheck`: 14/14 tasks passed.
+  - `pnpm lint`: 0 errors across 9 packages.
+  - `pnpm test`: 14/14 tasks passed (`@marketplace/api`: 14/14 suites, 71/71 tests; `@marketplace/utilities`: 3/3 tests).
+  - `pnpm --filter @marketplace/api test:e2e`: 2/2 suites, 5/5 tests passed.
+  - Live Atlas `jobs-live.integration.spec.ts` (`skinfinity_test`): 1/1 suite, 4/4 tests passed (concurrent claim, expired lease recovery & stale worker rejection, dead-letter & retry, outbox deduplication & scoped notifications).
+- **Status**: Phase 14 complete (**₹0 budget**, no Redis/BullMQ/paid brokers/paid email/SMS). Ready for **Phase 15** when requested.

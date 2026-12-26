@@ -11,6 +11,7 @@ import { BuyerModule } from './modules/buyer/buyer.module';
 import { CommerceModule } from './modules/commerce/commerce.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { HealthModule } from './modules/health/health.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 import { ReturnsSupportModule } from './modules/returns/returns-support.module';
 import { SellersModule } from './modules/sellers/sellers.module';
 import { ShippingModule } from './modules/shipping/shipping.module';
@@ -38,6 +39,7 @@ import { StorageModule } from './modules/storage/storage.module';
     BuyerModule,
     CommerceModule,
     FinanceModule,
+    JobsModule,
     AdminModule,
     SellersModule,
     ReturnsSupportModule,

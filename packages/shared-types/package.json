@@ -1,0 +1,23 @@
+{
+  "name": "@marketplace/shared-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "node -e \"console.log('No tests in @marketplace/shared-types yet')\""
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

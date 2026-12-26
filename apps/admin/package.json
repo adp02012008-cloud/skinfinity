@@ -1,0 +1,40 @@
+{
+  "name": "@marketplace/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5175 --strictPort",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview --port 5175 --strictPort",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "node -e \"console.log('Admin foundation tests will be added with features')\""
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^3.9.1",
+    "@marketplace/api-client": "workspace:*",
+    "@marketplace/shared-types": "workspace:*",
+    "@marketplace/ui": "workspace:*",
+    "@marketplace/utilities": "workspace:*",
+    "@marketplace/validation": "workspace:*",
+    "@tanstack/react-query": "^5.66.0",
+    "lucide-react": "^0.474.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-hook-form": "^7.54.2",
+    "react-router-dom": "^7.1.5",
+    "zod": "^3.24.1",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.1",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

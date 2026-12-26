@@ -1,0 +1,23 @@
+# Master Development Plan
+
+1. Phase 1 — Software Installation and Account Creation
+2. Phase 2 — Monorepo and Project Foundation
+3. Phase 3 — MongoDB Database Design and Mongoose Schemas
+4. Phase 4 — NestJS Backend Foundation
+5. Phase 5 — Authentication and Security
+6. Phase 6 — MongoDB File Storage System (GridFS)
+7. Phase 7 — Seller Website
+8. Phase 8 — Admin Website
+9. Phase 9 — Buyer Website
+10. Phase 10 — Cart, Inventory and Multi-Seller Orders
+11. Phase 11 — Payments, Commissions and Settlements
+12. Phase 12 — Seller-Managed Delivery
+13. Phase 13 — Returns, Refunds and Support
+14. Phase 14 — Notifications and Background Processing
+15. Phase 15 — UI/UX and Responsive Design
+16. Phase 16 — Testing and Quality Assurance
+17. Phase 17 — GitHub Configuration
+18. Phase 18 — Website Deployment
+19. Phase 19 — Android Application Conversion (Capacitor)
+20. Phase 20 — Google Play Store Publication
+21. Phase 21 — Production Readiness and Future Scaling

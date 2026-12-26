@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes } from 'react';
+import { forwardRef, type InputHTMLAttributes } from 'react';
 import { cn } from '@marketplace/utilities';
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -6,7 +6,10 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string;
 }
 
-export function Input({ label, error, className, id, ...props }: InputProps) {
+export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
+  { label, error, className, id, ...props },
+  ref,
+) {
   const inputId = id ?? props.name;
   return (
     <div className="flex w-full flex-col gap-1.5">
@@ -16,6 +19,7 @@ export function Input({ label, error, className, id, ...props }: InputProps) {
         </label>
       ) : null}
       <input
+        ref={ref}
         id={inputId}
         className={cn(
           'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-50',
@@ -27,4 +31,4 @@ export function Input({ label, error, className, id, ...props }: InputProps) {
       {error ? <p className="text-xs text-rose-600">{error}</p> : null}
     </div>
   );
-}
+});

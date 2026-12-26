@@ -155,3 +155,32 @@
   - `pnpm lint`: 0 errors across 9 packages.
   - `pnpm test`: 14/14 tasks passed (`@marketplace/api`: 14/14 suites, 71/71 tests; `@marketplace/utilities`: 3/3 tests).
 - **Status**: Phase 15 complete (**₹0 budget**, no paid templates/fonts/tools). Ready for **Phase 16** (comprehensive QA & Playwright browser testing) when requested.
+
+
+## Phase 16 — Comprehensive Testing, Security Hardening, Code Splitting & Release QA (Completed)
+
+- **Security hardening**:
+  - `apps/api/src/modules/shipping/shipping-rules.ts`: Hardened `isSafeTrackingUrl()` to reject embedded credentials (`user:pass@`).
+  - `apps/api/src/config/security-hardening.spec.ts`: Added regression tests verifying `ENABLE_PAYMENT_SIMULATOR=true` is blocked in `NODE_ENV=production`, strong JWT secrets / `MONGODB_URI` required in production, `rzp_test_` enforced in `sandbox`, `ENABLE_LIVE_PAYMENTS` requires `PAYMENT_MODE=live`, and CORS resolution never adds `*`.
+  - `docs/security/dependency-audit.md`: Documented all 7 `pnpm audit --prod` advisories (`mongodb@6.20.0`, `sharp@0.33.5`, `zod@3.x`) with applicability and mitigation.
+- **Phase 15 completion / frontend performance**:
+  - Converted routes in `apps/buyer`, `apps/seller`, and `apps/admin` to `React.lazy` + `Suspense` with accessible `Skeleton` fallback.
+  - Replaced global `overflow-x: hidden` with `overflow-x: clip` across all three apps to preserve `position: sticky`.
+  - Measured initial entry JS bundle reductions:
+    - Buyer: `450.93 kB` → **`311.85 kB`** (`−30.8%` raw / `−26.8%` gzip)
+    - Seller: `437.02 kB` → **`309.04 kB`** (`−29.3%` raw / `−25.5%` gzip)
+    - Admin: `441.25 kB` → **`311.41 kB`** (`−29.4%` raw / `−25.1%` gzip)
+- **Verification**:
+  - `pnpm db:check`: Connected to `skinfinity_dev` (**51 collections**).
+  - `pnpm finance:check`: `transactions=0, unbalanced=0`.
+  - `pnpm build`: **9/9 packages passed**.
+  - `pnpm test`: **14/14 tasks passed** (`@marketplace/api`: **15/15 suites, 76/76 tests**; `@marketplace/utilities`: **3/3**).
+  - `pnpm --filter @marketplace/api test:e2e`: **2/2 suites, 5/5 tests passed**.
+  - `pnpm --filter @marketplace/api test:live` (`skinfinity_test`): **7/7 suites, 19/19 tests passed** (`database`, `jobs-live`, `returns-support-live`, `finance-live`, `shipping-live`, `live-marketplace`, `commerce-live`).
+- **Honest gaps / not executed**:
+  - Playwright & Chromium binaries are not installed in this environment (`PLAYWRIGHT_NOT_INSTALLED`); automated browser screenshot & `axe-core` runs were **not executed**.
+  - Node.js runtime is still `v20.18.0` (upgrade to Node.js 24 LTS recommended).
+  - Production dependency advisories (`mongodb`, `sharp`, `zod`) remain open for a dedicated upgrade pass before commercial launch.
+- **QA docs added**: `docs/security/dependency-audit.md`, `docs/testing/defect-register.md`, `docs/testing/frontend-route-audit.md`, `docs/testing/release-readiness.md`.
+- **Readiness gates**: `LOCAL_DEVELOPMENT_READY = YES`, `READY_FOR_PHASE_17 = YES`, `READY_FOR_NON_COMMERCIAL_TEST_DEPLOYMENT = CONDITIONAL`, `READY_FOR_COMMERCIAL_LAUNCH = NO`.
+

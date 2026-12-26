@@ -26,13 +26,15 @@ export function generateShipmentNumber(prefix = 'SKF-SHP'): string {
 
 /**
  * Validates optional external tracking URLs.
- * Only HTTPS URLs are permitted; rejects javascript:, data:, file:, http:, and malformed URLs.
+ * Only HTTPS URLs without embedded credentials are permitted; rejects javascript:, data:, file:, http:, user:pass@, and malformed URLs.
  */
 export function isSafeTrackingUrl(url?: string): boolean {
   if (!url || !url.trim()) return true;
   try {
     const parsed = new URL(url.trim());
-    return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return false;
+    if (parsed.username !== '' || parsed.password !== '') return false;
+    return true;
   } catch {
     return false;
   }

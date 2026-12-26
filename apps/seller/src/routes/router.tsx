@@ -1,16 +1,39 @@
-import { RouteErrorBoundary } from '@marketplace/ui';
+import { RouteErrorBoundary, Skeleton } from '@marketplace/ui';
+import { Suspense, lazy } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { SellerLayout } from '../layouts/SellerLayout';
-import { SellerLoginPage, SellerStatusPage } from '../pages/AuthPages';
-import { SellerEarningsPage, SellerLedgerPage, SellerSettlementsPage } from '../pages/FinancePages';
-import { SellerNotificationsPage } from '../pages/NotificationsPage';
-import { OnboardingPage } from '../pages/OnboardingPage';
-import { SellerOrderDetailPage, SellerOrdersPage } from '../pages/OrdersPages';
-import { SellerReturnsPage, SellerSupportPage } from '../pages/ReturnsSupportPages';
-import { SellerShipmentDetailPage, SellerShipmentsPage } from '../pages/ShipmentsPages';
-import { DashboardPage } from '../pages/Pages';
-import { AddProductPage, SellerSectionPage } from '../pages/ProductsPages';
 import { useSellerAuthStore } from '../stores/authStore';
+
+const SellerLoginPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SellerLoginPage })));
+const SellerStatusPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SellerStatusPage })));
+const SellerEarningsPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.SellerEarningsPage })));
+const SellerLedgerPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.SellerLedgerPage })));
+const SellerSettlementsPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.SellerSettlementsPage })));
+const SellerNotificationsPage = lazy(() => import('../pages/NotificationsPage').then((m) => ({ default: m.SellerNotificationsPage })));
+const OnboardingPage = lazy(() => import('../pages/OnboardingPage').then((m) => ({ default: m.OnboardingPage })));
+const SellerOrderDetailPage = lazy(() => import('../pages/OrdersPages').then((m) => ({ default: m.SellerOrderDetailPage })));
+const SellerOrdersPage = lazy(() => import('../pages/OrdersPages').then((m) => ({ default: m.SellerOrdersPage })));
+const SellerReturnsPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.SellerReturnsPage })));
+const SellerSupportPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.SellerSupportPage })));
+const SellerShipmentDetailPage = lazy(() => import('../pages/ShipmentsPages').then((m) => ({ default: m.SellerShipmentDetailPage })));
+const SellerShipmentsPage = lazy(() => import('../pages/ShipmentsPages').then((m) => ({ default: m.SellerShipmentsPage })));
+const DashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.DashboardPage })));
+const AddProductPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.AddProductPage })));
+const SellerSectionPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerSectionPage })));
+
+function RouteFallback() {
+  return (
+    <div className="space-y-4 py-6" aria-busy="true" aria-label="Loading page">
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-32 w-full" />
+      <Skeleton className="h-32 w-full" />
+    </div>
+  );
+}
+
+function LazyPage({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
+}
 
 function ProtectedSellerRoute({ children }: { children: React.ReactNode }) {
   const user = useSellerAuthStore((state) => state.user);
@@ -24,7 +47,7 @@ function ProtectedSellerRoute({ children }: { children: React.ReactNode }) {
   if (activeSeller && activeSeller.verificationStatus !== 'APPROVED') {
     return <Navigate to="/verification-pending" replace />;
   }
-  return <>{children}</>;
+  return <LazyPage>{children}</LazyPage>;
 }
 
 export const router = createBrowserRouter([
@@ -33,37 +56,43 @@ export const router = createBrowserRouter([
     element: <RouteErrorBoundary><SellerLayout /></RouteErrorBoundary>,
     children: [
       { index: true, element: <Navigate to="/dashboard" replace /> },
-      { path: 'login', element: <SellerLoginPage /> },
-      { path: 'register', element: <OnboardingPage /> },
-      { path: 'onboarding', element: <OnboardingPage /> },
+      { path: 'login', element: <LazyPage><SellerLoginPage /></LazyPage> },
+      { path: 'register', element: <LazyPage><OnboardingPage /></LazyPage> },
+      { path: 'onboarding', element: <LazyPage><OnboardingPage /></LazyPage> },
       {
         path: 'verification-pending',
         element: (
-          <SellerStatusPage
-            title="Verification Pending"
-            badge="Pending Review"
-            description="Your seller store is awaiting administrator approval. Dashboard, orders, and settlements remain restricted until approved."
-          />
+          <LazyPage>
+            <SellerStatusPage
+              title="Verification Pending"
+              badge="Pending Review"
+              description="Your seller store is awaiting administrator approval. Dashboard, orders, and settlements remain restricted until approved."
+            />
+          </LazyPage>
         ),
       },
       {
         path: 'verification-rejected',
         element: (
-          <SellerStatusPage
-            title="Verification Rejected"
-            badge="Action Required"
-            description="Review the rejection reason and resubmit corrected onboarding documents."
-          />
+          <LazyPage>
+            <SellerStatusPage
+              title="Verification Rejected"
+              badge="Action Required"
+              description="Review the rejection reason and resubmit corrected onboarding documents."
+            />
+          </LazyPage>
         ),
       },
       {
         path: 'account-suspended',
         element: (
-          <SellerStatusPage
-            title="Account Suspended"
-            badge="Suspended"
-            description="This seller account is currently suspended. Contact Skinfinity support for assistance."
-          />
+          <LazyPage>
+            <SellerStatusPage
+              title="Account Suspended"
+              badge="Suspended"
+              description="This seller account is currently suspended. Contact Skinfinity support for assistance."
+            />
+          </LazyPage>
         ),
       },
       { path: 'dashboard', element: <ProtectedSellerRoute><DashboardPage /></ProtectedSellerRoute> },

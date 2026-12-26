@@ -25,6 +25,8 @@ describe('Shipping Rules (Phase 12)', () => {
     expect(isSafeTrackingUrl('javascript:alert(1)')).toBe(false);
     expect(isSafeTrackingUrl('data:text/html,hi')).toBe(false);
     expect(isSafeTrackingUrl('file:///etc/passwd')).toBe(false);
+    expect(isSafeTrackingUrl('https://user:pass@track.example.com/123')).toBe(false);
+    expect(isSafeTrackingUrl('https://trusted.example.com@evil.example.com/phish')).toBe(false);
   });
 
   it('prevents overshipment across partial shipments', () => {

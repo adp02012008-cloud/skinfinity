@@ -1,16 +1,40 @@
-import { RouteErrorBoundary } from '@marketplace/ui';
+import { RouteErrorBoundary, Skeleton } from '@marketplace/ui';
+import { Suspense, lazy } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { AdminLayout } from '../layouts/AdminLayout';
-import { AdminLoginPage } from '../pages/AuthPages';
-import { CommissionRulesPage } from '../pages/CommissionRulesPage';
-import { AdminDeliveryPage } from '../pages/DeliveryPages';
-import { AdminLedgerPage, AdminPaymentsPage, AdminRefundsPage, AdminSettlementsPage } from '../pages/FinancePages';
-import { AdminNotificationsPage } from '../pages/NotificationsPage';
-import { AdminOrderDetailPage, AdminOrdersPage, AdminReservationsPage } from '../pages/OrdersPages';
-import { AdminDisputesPage, AdminReturnsPage, AdminSupportPage } from '../pages/ReturnsSupportPages';
-import { AdminSystemJobsPage } from '../pages/SystemJobsPage';
-import { AdminDashboardPage, AdminPlaceholderPage } from '../pages/Pages';
 import { useAdminAuthStore } from '../stores/authStore';
+
+const AdminLoginPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.AdminLoginPage })));
+const CommissionRulesPage = lazy(() => import('../pages/CommissionRulesPage').then((m) => ({ default: m.CommissionRulesPage })));
+const AdminDeliveryPage = lazy(() => import('../pages/DeliveryPages').then((m) => ({ default: m.AdminDeliveryPage })));
+const AdminLedgerPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.AdminLedgerPage })));
+const AdminPaymentsPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.AdminPaymentsPage })));
+const AdminRefundsPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.AdminRefundsPage })));
+const AdminSettlementsPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.AdminSettlementsPage })));
+const AdminNotificationsPage = lazy(() => import('../pages/NotificationsPage').then((m) => ({ default: m.AdminNotificationsPage })));
+const AdminOrderDetailPage = lazy(() => import('../pages/OrdersPages').then((m) => ({ default: m.AdminOrderDetailPage })));
+const AdminOrdersPage = lazy(() => import('../pages/OrdersPages').then((m) => ({ default: m.AdminOrdersPage })));
+const AdminReservationsPage = lazy(() => import('../pages/OrdersPages').then((m) => ({ default: m.AdminReservationsPage })));
+const AdminDisputesPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.AdminDisputesPage })));
+const AdminReturnsPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.AdminReturnsPage })));
+const AdminSupportPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.AdminSupportPage })));
+const AdminSystemJobsPage = lazy(() => import('../pages/SystemJobsPage').then((m) => ({ default: m.AdminSystemJobsPage })));
+const AdminDashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.AdminDashboardPage })));
+const AdminPlaceholderPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.AdminPlaceholderPage })));
+
+function RouteFallback() {
+  return (
+    <div className="space-y-4 py-6" aria-busy="true" aria-label="Loading page">
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-32 w-full" />
+      <Skeleton className="h-32 w-full" />
+    </div>
+  );
+}
+
+function LazyPage({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
+}
 
 function ProtectedAdminRoute({ children }: { children: React.ReactNode }) {
   const user = useAdminAuthStore((state) => state.user);
@@ -18,7 +42,7 @@ function ProtectedAdminRoute({ children }: { children: React.ReactNode }) {
   if (!user || !mfaVerified) {
     return <Navigate to="/login" replace />;
   }
-  return <>{children}</>;
+  return <LazyPage>{children}</LazyPage>;
 }
 
 export const router = createBrowserRouter([
@@ -27,7 +51,7 @@ export const router = createBrowserRouter([
     element: <RouteErrorBoundary><AdminLayout /></RouteErrorBoundary>,
     children: [
       { index: true, element: <Navigate to="/login" replace /> },
-      { path: 'login', element: <AdminLoginPage /> },
+      { path: 'login', element: <LazyPage><AdminLoginPage /></LazyPage> },
       { path: 'dashboard', element: <ProtectedAdminRoute><AdminDashboardPage /></ProtectedAdminRoute> },
       { path: 'customers', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Customer Management" description="Powered by GET /api/v1/admin/users and suspend/reactivate actions." /></ProtectedAdminRoute> },
       { path: 'sellers', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Seller Management" description="Powered by GET /api/v1/admin/sellers and moderation endpoints." /></ProtectedAdminRoute> },
@@ -52,7 +76,7 @@ export const router = createBrowserRouter([
       { path: 'finance/settlements', element: <ProtectedAdminRoute><AdminSettlementsPage /></ProtectedAdminRoute> },
       { path: 'finance/refunds', element: <ProtectedAdminRoute><AdminRefundsPage /></ProtectedAdminRoute> },
       { path: 'finance/reconciliation', element: <ProtectedAdminRoute><AdminSettlementsPage /></ProtectedAdminRoute> },
-      { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketing & Banners" description="Banner & coupon configuration (redemption opens in Phase 10)." /></ProtectedAdminRoute> },
+      { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketing & Banners" description="Banner & coupon configuration (redemption supported in commerce engine)." /></ProtectedAdminRoute> },
       { path: 'reports', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Reports & Analytics" description="Data-backed customer, seller, product, and inventory reports." /></ProtectedAdminRoute> },
       { path: 'storage', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Storage Management" description="MongoDB GridFS usage monitoring via GET /api/v1/admin/storage/usage." /></ProtectedAdminRoute> },
       { path: 'administrators', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Administrators & Roles" description="Least-privilege role and admin account overview." /></ProtectedAdminRoute> },

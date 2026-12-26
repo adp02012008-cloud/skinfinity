@@ -23,7 +23,7 @@
   body {
     background-color: var(--sk-bg);
     color: var(--sk-text);
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   :focus-visible {

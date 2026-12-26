@@ -8,7 +8,7 @@
 - **Status:** Implemented and verified locally.
 - **Created applications:**
   - `apps/api` (`@marketplace/api`, NestJS 11, port 3000, `/api/v1`, `/api/v1/health`, `/api/docs`)
-  - `apps/buyer` (`@marketplace/buyer`, React 18 + Vite 6 + Tailwind CSS 3, port 5173)
+  - `apps/buyer` (`@marketplace/buyer`, **Sk infinity**, React 18 + Vite 6 + Tailwind CSS 3, port 5173)
   - `apps/seller` (`@marketplace/seller`, React 18 + Vite 6 + Tailwind CSS 3, port 5174)
   - `apps/admin` (`@marketplace/admin`, React 18 + Vite 6 + Tailwind CSS 3, port 5175)
 - **Created shared packages:**

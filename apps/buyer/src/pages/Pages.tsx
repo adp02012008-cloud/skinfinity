@@ -10,7 +10,7 @@ export function HomePage() {
           Phase 2 Foundation
         </Badge>
         <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
-          Original Multi-Vendor Marketplace Storefront
+          Sk infinity — Multi-Vendor Marketplace Storefront
         </h1>
         <p className="mt-3 max-w-2xl text-sm text-indigo-100 sm:text-base">
           This is the buyer storefront foundation built with React, Vite, TypeScript, Tailwind CSS,

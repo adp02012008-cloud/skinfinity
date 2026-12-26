@@ -6,7 +6,7 @@ A complete multi-vendor e-commerce marketplace built as a single `pnpm` + Turbor
 
 | App | Package Name | Local URL | Purpose |
 |---|---|---|---|
-| Buyer Website | `@marketplace/buyer` | `http://localhost:5173` | Public storefront (later packaged as Android via Capacitor) |
+| Buyer Website (Sk infinity) | `@marketplace/buyer` | `http://localhost:5173` | Public storefront (later packaged as Android via Capacitor) |
 | Seller Website | `@marketplace/seller` | `http://localhost:5174` | Seller business portal (later packaged as Android via Capacitor) |
 | Admin Website | `@marketplace/admin` | `http://localhost:5175` | Marketplace administration portal (web only) |
 | Backend API | `@marketplace/api` | `http://localhost:3000/api/v1` | Central NestJS REST API (Swagger at `/api/docs`) |

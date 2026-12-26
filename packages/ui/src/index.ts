@@ -15,3 +15,5 @@ export type {
   EmptyStateProps,
   ErrorMessageProps,
 } from './components/Feedback.js';
+export { FileUploader, StorageUsageIndicator } from './components/FileUploader.js';
+export type { FileUploaderProps, StorageUsageIndicatorProps } from './components/FileUploader.js';

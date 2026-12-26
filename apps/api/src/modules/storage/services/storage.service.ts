@@ -1,0 +1,326 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectModel } from '@nestjs/mongoose';
+import { randomUUID } from 'node:crypto';
+import { Types, type Model } from 'mongoose';
+import { ERROR_CODES } from '../../../common/constants/error-codes';
+import type { AppEnv } from '../../../config/env.validation';
+import type { AuthContext } from '../../auth/guards/auth.guards';
+import { GridFsProvider } from '../providers/gridfs.provider';
+import type { FileAssetDocument } from '../schemas/file-asset.schema';
+import { evaluateStorageThreshold } from '../storage-provider.interface';
+import {
+  IMAGE_CATEGORIES,
+  PRIVATE_DOCUMENT_CATEGORIES,
+  type FileAccessLevel,
+  type FileCategory,
+} from '../storage.constants';
+import { FileValidationService } from './file-validation.service';
+import { ImageProcessingService } from './image-processing.service';
+
+export interface UploadedFileResponse {
+  id: string;
+  category: FileCategory;
+  mimeType: string;
+  size: number;
+  width?: number;
+  height?: number;
+  status: string;
+  accessLevel: FileAccessLevel;
+  publicUrl: string | null;
+}
+
+const ATLAS_M0_LIMIT_BYTES = 512 * 1024 * 1024; // Reference default for free M0 monitoring
+
+@Injectable()
+export class StorageService {
+  private readonly logger = new Logger(StorageService.name);
+
+  constructor(
+    private readonly configService: ConfigService<AppEnv, true>,
+    private readonly gridFsProvider: GridFsProvider,
+    private readonly validationService: FileValidationService,
+    private readonly imageProcessing: ImageProcessingService,
+    @Optional() @InjectModel('FileAsset') private readonly fileAssetModel?: Model<FileAssetDocument>,
+  ) {}
+
+  private requireModel(): Model<FileAssetDocument> {
+    if (!this.fileAssetModel) {
+      throw new ServiceUnavailableException({
+        code: ERROR_CODES.STORAGE_UNAVAILABLE,
+        message: 'File storage metadata database is not configured.',
+      });
+    }
+    return this.fileAssetModel;
+  }
+
+  private toResponse(asset: FileAssetDocument): UploadedFileResponse {
+    const isPublicReady = asset.status === 'READY' && asset.accessLevel === 'PUBLIC';
+    return {
+      id: asset._id.toString(),
+      category: asset.category,
+      mimeType: asset.mimeType,
+      size: asset.storedSize,
+      width: asset.width,
+      height: asset.height,
+      status: asset.status,
+      accessLevel: asset.accessLevel,
+      publicUrl: isPublicReady ? `/api/v1/files/public/${asset._id.toString()}` : null,
+    };
+  }
+
+  async uploadFile(params: {
+    buffer: Buffer;
+    originalFilename: string;
+    category: FileCategory;
+    actor: AuthContext;
+  }): Promise<UploadedFileResponse> {
+    const fileAssetModel = this.requireModel();
+    const { detected, sanitizedFilename } = this.validationService.validateUpload(
+      params.buffer,
+      params.category,
+      params.originalFilename,
+    );
+
+    const isImage = IMAGE_CATEGORIES.includes(params.category) && detected.isImage;
+    // New uploads always start PRIVATE until an explicit business publication rule approves them
+    const accessLevel: FileAccessLevel = PRIVATE_DOCUMENT_CATEGORIES.includes(params.category)
+      ? 'RESTRICTED'
+      : 'PRIVATE';
+
+    const storageKey = `${params.category.toLowerCase()}/${randomUUID()}`;
+    const storedFilename = `${randomUUID()}.${isImage ? 'webp' : detected.extension}`;
+
+    const pending = await fileAssetModel.create({
+      storageProvider: 'GRIDFS',
+      storageKey,
+      ownerUserId: new Types.ObjectId(params.actor.userId),
+      sellerId: params.actor.sellerId ? new Types.ObjectId(params.actor.sellerId) : undefined,
+      category: params.category,
+      accessLevel,
+      originalFilename: sanitizedFilename,
+      storedFilename,
+      mimeType: isImage ? 'image/webp' : detected.mimeType,
+      extension: isImage ? 'webp' : detected.extension,
+      originalSize: params.buffer.length,
+      storedSize: 0,
+      status: 'UPLOADING',
+    });
+
+    let uploadedGridFsId: string | undefined;
+    try {
+      let dataToStore = params.buffer;
+      let width: number | undefined;
+      let height: number | undefined;
+      let checksum: string;
+
+      if (isImage) {
+        const processed = await this.imageProcessing.processImage(params.buffer, params.category);
+        dataToStore = processed.buffer;
+        width = processed.width;
+        height = processed.height;
+        checksum = processed.checksum;
+      } else {
+        checksum = this.imageProcessing.computeChecksum(params.buffer);
+      }
+
+      uploadedGridFsId = await this.gridFsProvider.uploadBuffer({
+        buffer: dataToStore,
+        filename: storedFilename,
+        contentType: isImage ? 'image/webp' : detected.mimeType,
+        metadata: {
+          assetId: pending._id.toString(),
+          category: params.category,
+          accessLevel,
+        },
+      });
+
+      const ready = await fileAssetModel.findByIdAndUpdate(
+        pending._id,
+        {
+          $set: {
+            gridfsFileId: new Types.ObjectId(uploadedGridFsId),
+            storedSize: dataToStore.length,
+            width,
+            height,
+            checksum,
+            status: 'READY',
+          },
+        },
+        { new: true },
+      );
+
+      if (!ready) {
+        throw new Error('Metadata disappeared during upload finalization');
+      }
+      return this.toResponse(ready);
+    } catch (error) {
+      // Compensating cleanup so failed uploads never leave public or orphaned files
+      if (uploadedGridFsId) {
+        await this.gridFsProvider.deleteFile(uploadedGridFsId).catch((cleanupErr) => {
+          this.logger.warn(`Failed to clean up orphaned GridFS file: ${(cleanupErr as Error).message}`);
+        });
+      }
+      await fileAssetModel.updateOne({ _id: pending._id }, { $set: { status: 'FAILED' } }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private assertCanAccess(asset: FileAssetDocument, actor: AuthContext): void {
+    const isOwner = asset.ownerUserId.toString() === actor.userId;
+    const isSameSeller =
+      Boolean(actor.sellerId && asset.sellerId && asset.sellerId.toString() === actor.sellerId);
+    const isSuperAdmin = actor.roles.includes('SUPER_ADMIN');
+    const isKyc = PRIVATE_DOCUMENT_CATEGORIES.includes(asset.category);
+    const hasAdminDocAccess = isKyc
+      ? isSuperAdmin || actor.permissions.includes('seller.approve')
+      : isSuperAdmin || actor.permissions.includes('product.read');
+
+    if (!isOwner && !isSameSeller && !hasAdminDocAccess) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FILE_ACCESS_DENIED,
+        message: 'You do not have permission to access this file.',
+      });
+    }
+  }
+
+  async getMetadata(fileId: Types.ObjectId, actor: AuthContext): Promise<UploadedFileResponse> {
+    const asset = await this.requireModel().findById(fileId);
+    if (!asset || asset.status === 'DELETED') {
+      throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'File not found.' });
+    }
+    this.assertCanAccess(asset, actor);
+    return this.toResponse(asset);
+  }
+
+  async getPublicStream(fileId: Types.ObjectId) {
+    const asset = await this.requireModel().findById(fileId);
+    if (!asset || asset.status !== 'READY' || asset.accessLevel !== 'PUBLIC' || !asset.gridfsFileId) {
+      throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'File not found.' });
+    }
+    return {
+      asset,
+      stream: this.gridFsProvider.openDownloadStream(asset.gridfsFileId.toString()),
+    };
+  }
+
+  async getPrivateStream(fileId: Types.ObjectId, actor: AuthContext) {
+    const asset = await this.requireModel().findById(fileId);
+    if (!asset || asset.status !== 'READY' || !asset.gridfsFileId) {
+      throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'File not found.' });
+    }
+    this.assertCanAccess(asset, actor);
+    return {
+      asset,
+      stream: this.gridFsProvider.openDownloadStream(asset.gridfsFileId.toString()),
+    };
+  }
+
+  async deleteFile(fileId: Types.ObjectId, actor: AuthContext): Promise<void> {
+    const fileAssetModel = this.requireModel();
+    const asset = await fileAssetModel.findById(fileId);
+    if (!asset || asset.status === 'DELETED') {
+      throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'File not found.' });
+    }
+    this.assertCanAccess(asset, actor);
+
+    await fileAssetModel.updateOne({ _id: asset._id }, { $set: { status: 'DELETION_PENDING' } });
+    if (asset.gridfsFileId) {
+      await this.gridFsProvider.deleteFile(asset.gridfsFileId.toString()).catch((err) => {
+        this.logger.warn(`GridFS delete warning: ${(err as Error).message}`);
+      });
+    }
+    await fileAssetModel.updateOne(
+      { _id: asset._id },
+      { $set: { status: 'DELETED', deletedAt: new Date() } },
+    );
+  }
+
+  async getAdminUsageReport() {
+    const fileAssetModel = this.requireModel();
+    const [gridfsStats, byCategory, failedCount] = await Promise.all([
+      this.gridFsProvider.getUsageStats(),
+      fileAssetModel.aggregate<{ _id: string; count: number; bytes: number }>([
+        { $match: { status: 'READY' } },
+        { $group: { _id: '$category', count: { $sum: 1 }, bytes: { $sum: '$storedSize' } } },
+      ]),
+      fileAssetModel.countDocuments({ status: 'FAILED' }),
+    ]);
+
+    const threshold = evaluateStorageThreshold(gridfsStats.totalBytes, ATLAS_M0_LIMIT_BYTES, {
+      infoPct: this.configService.get('STORAGE_WARNING_INFO_PCT', { infer: true }),
+      highPct: this.configService.get('STORAGE_WARNING_HIGH_PCT', { infer: true }),
+      criticalPct: this.configService.get('STORAGE_WARNING_CRITICAL_PCT', { infer: true }),
+    });
+
+    return {
+      provider: 'GRIDFS',
+      estimated: true,
+      fileCount: gridfsStats.fileCount,
+      totalBytes: gridfsStats.totalBytes,
+      limitBytes: ATLAS_M0_LIMIT_BYTES,
+      usagePercent: threshold.usagePercent,
+      warningLevel: threshold.level,
+      failedUploads: failedCount,
+      byCategory: byCategory.map((item) => ({
+        category: item._id,
+        count: item.count,
+        bytes: item.bytes,
+      })),
+    };
+  }
+
+  async listAdminFiles(page = 1, limit = 20) {
+    const fileAssetModel = this.requireModel();
+    const safePage = Math.max(1, page);
+    const safeLimit = Math.min(Math.max(1, limit), 100);
+    const [items, total] = await Promise.all([
+      fileAssetModel
+        .find({ status: { $ne: 'DELETED' } })
+        .select('category accessLevel mimeType storedSize width height status createdAt ownerUserId sellerId')
+        .sort({ createdAt: -1 })
+        .skip((safePage - 1) * safeLimit)
+        .limit(safeLimit),
+      fileAssetModel.countDocuments({ status: { $ne: 'DELETED' } }),
+    ]);
+
+    return {
+      items: items.map((asset) => ({
+        id: asset._id.toString(),
+        category: asset.category,
+        accessLevel: asset.accessLevel,
+        mimeType: asset.mimeType,
+        size: asset.storedSize,
+        width: asset.width,
+        height: asset.height,
+        status: asset.status,
+      })),
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: total === 0 ? 0 : Math.ceil(total / safeLimit),
+    };
+  }
+
+  assertValidCategory(category: string): FileCategory {
+    const allowed = new Set<string>([
+      ...IMAGE_CATEGORIES,
+      ...PRIVATE_DOCUMENT_CATEGORIES,
+    ]);
+    if (!allowed.has(category)) {
+      throw new BadRequestException({
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'Invalid file category.',
+      });
+    }
+    return category as FileCategory;
+  }
+}

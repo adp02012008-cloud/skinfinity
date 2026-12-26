@@ -11,6 +11,7 @@
     "db:indexes": "node dist/database/scripts/sync-indexes.js",
     "db:check": "node dist/database/scripts/db-check.js",
     "admin:create": "node dist/database/scripts/create-admin.js",
+    "storage:cleanup": "node dist/database/scripts/storage-cleanup.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src test",
     "test": "jest --passWithNoTests",
@@ -35,6 +36,7 @@
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "sharp": "^0.33.5",
     "zod": "^3.24.1"
   },
   "devDependencies": {
@@ -45,6 +47,7 @@
     "@types/express": "^5.0.0",
     "@types/jest": "^29.5.14",
     "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.3.0",
     "@types/node": "^22.10.7",
     "@types/qrcode": "^1.5.6",
     "@types/supertest": "^6.0.2",

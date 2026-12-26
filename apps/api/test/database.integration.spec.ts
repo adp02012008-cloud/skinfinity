@@ -1,9 +1,11 @@
+import { config as loadEnv } from 'dotenv';
 import mongoose, { Types } from 'mongoose';
 import { InventorySchema } from '../src/modules/inventory/schemas/inventory.schema';
 import { UserSchema } from '../src/modules/users/schemas/user.schema';
 
+loadEnv({ path: '.env' });
 const testUri = process.env.MONGODB_TEST_URI;
-const describeIfMongo = testUri ? describe : describe.skip;
+const describeIfMongo = testUri && !testUri.includes('<db_password>') ? describe : describe.skip;
 
 /**
  * Live MongoDB integration tests (requires MONGODB_TEST_URI pointing to a

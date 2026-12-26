@@ -15,7 +15,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src test",
     "test": "jest --passWithNoTests",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:live": "jest --config ./test/jest-e2e.json --testRegex=integration.spec.ts$"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.7",

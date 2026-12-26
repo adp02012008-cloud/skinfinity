@@ -1,8 +1,8 @@
-import { RouteErrorBoundary, Skeleton } from '@marketplace/ui';
-import { Suspense, lazy } from 'react';
+import { RouteErrorBoundary } from '@marketplace/ui';
+import { lazy } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { SellerLayout } from '../layouts/SellerLayout';
-import { useSellerAuthStore } from '../stores/authStore';
+import { LazyPage, ProtectedSellerRoute } from './RouteGuards';
 
 const SellerLoginPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SellerLoginPage })));
 const SellerStatusPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SellerStatusPage })));
@@ -20,35 +20,6 @@ const SellerShipmentsPage = lazy(() => import('../pages/ShipmentsPages').then((m
 const DashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.DashboardPage })));
 const AddProductPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.AddProductPage })));
 const SellerSectionPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerSectionPage })));
-
-function RouteFallback() {
-  return (
-    <div className="space-y-4 py-6" aria-busy="true" aria-label="Loading page">
-      <Skeleton className="h-8 w-56" />
-      <Skeleton className="h-32 w-full" />
-      <Skeleton className="h-32 w-full" />
-    </div>
-  );
-}
-
-function LazyPage({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
-}
-
-function ProtectedSellerRoute({ children }: { children: React.ReactNode }) {
-  const user = useSellerAuthStore((state) => state.user);
-  const activeSeller = useSellerAuthStore((state) => state.activeSeller);
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-  if (activeSeller && activeSeller.accountStatus === 'SUSPENDED') {
-    return <Navigate to="/account-suspended" replace />;
-  }
-  if (activeSeller && activeSeller.verificationStatus !== 'APPROVED') {
-    return <Navigate to="/verification-pending" replace />;
-  }
-  return <LazyPage>{children}</LazyPage>;
-}
 
 export const router = createBrowserRouter([
   {

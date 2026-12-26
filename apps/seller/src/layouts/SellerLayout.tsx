@@ -82,7 +82,7 @@ export function SellerLayout() {
         <nav className="flex-1 space-y-5 overflow-y-auto p-3">
           {navSections.map((section) => (
             <div key={section.title}>
-              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
                 {section.title}
               </p>
               <div className="space-y-0.5">

@@ -24,6 +24,9 @@ export class AuditLog {
   @Prop({ type: MongooseSchema.Types.Mixed, default: {} })
   changeSummary: Record<string, unknown>;
 
+  @Prop({ type: MongooseSchema.Types.Mixed })
+  metadata?: Record<string, unknown>;
+
   @Prop({ trim: true, maxlength: 100 })
   requestId?: string;
 

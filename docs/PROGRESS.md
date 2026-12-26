@@ -184,3 +184,31 @@
 - **QA docs added**: `docs/security/dependency-audit.md`, `docs/testing/defect-register.md`, `docs/testing/frontend-route-audit.md`, `docs/testing/release-readiness.md`.
 - **Readiness gates**: `LOCAL_DEVELOPMENT_READY = YES`, `READY_FOR_PHASE_17 = YES`, `READY_FOR_NON_COMMERCIAL_TEST_DEPLOYMENT = CONDITIONAL`, `READY_FOR_COMMERCIAL_LAUNCH = NO`.
 
+
+## Phase 17 — Final Source-Code Audit, Security Remediation, Playwright/a11y & Release Prep (Conditionally Ready)
+
+- **Dependency security remediation (`pnpm audit --prod`: 7 → 1)**:
+  - Upgraded `sharp` `0.33.5 → 0.35.6` (resolved all 3 high libvips/libheif/librsvg advisories).
+  - Upgraded `mongoose` `8.24.15 → 9.13.6` (`mongodb@7.9.x` — resolved critical `GHSA-qmhq-mh7j-xr7c` + 2 other `mongodb` advisories).
+  - Fixed Mongoose 9 compatibility & caught real `AuditLog` schema bug (`metadata` was dropped under `strict: true`).
+  - Remaining: `zod@3.25.76` (`GHSA-mrhx-c7xc-m3w5`, requires major v3→v4 migration).
+- **Real browser & accessibility testing**:
+  - Installed `@playwright/test@1.66.1`, `@axe-core/playwright@4.14.1`, and Chromium `161.0.8219.4`.
+  - Created `playwright.config.ts` and `tests/e2e/smoke-and-a11y.spec.ts`.
+  - Fixed 10 real WCAG `color-contrast` violations caught by `axe-core` (4 in `SellerLayout.tsx`, 6 in `AdminLayout.tsx`).
+  - Re-ran Playwright: **5/5 passed** (`BUYER_DESKTOP_AXE: []`, `SELLER_DESKTOP_AXE: []`, `ADMIN_DESKTOP_AXE: []`), 6 real desktop/mobile PNG screenshots captured in gitignored `test-results/screenshots/`.
+- **Lint & CI/CD**:
+  - Extracted `RouteGuards.tsx` in all 3 apps: **`pnpm lint` now passes with 0 errors and 0 warnings**.
+  - Updated `.github/workflows/ci.yml` (Node `24`, pinned `pnpm@12.31.0`, `permissions: { contents: read }`, frozen lockfile, HTTP E2E, prod audit).
+  - Added `.node-version` (`24`), `.nvmrc` (`24`), `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, and updated `.gitignore`.
+- **Pre-deployment & operations docs**: Added `docs/deployment/{deployment-architecture,environment-variables,vercel-frontend-configuration,backend-hosting-configuration}.md`, `docs/operations/{backup-and-recovery,rollback-runbook}.md`, and `docs/testing/browser-e2e-results.md`.
+- **Verification**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)**
+  - `pnpm test`: **14/14** (`76/76` API, `3/3` utilities)
+  - `pnpm --filter @marketplace/api test:e2e`: **2/2 suites, 5/5 tests**
+  - `pnpm --filter @marketplace/api test:live` (`skinfinity_test`): **7/7 suites, 19/19 tests**
+  - `pnpm exec playwright test`: **5/5 passed** (0 axe violations)
+- **Manual step remaining for user**: Upgrade local Node.js at `C:\Users\adp02\nodejs\node.exe` from `v20.18.0` to **Node.js 24 LTS**.
+- **Readiness**: `LOCAL_DEVELOPMENT_READY = READY`, `PHASE_16_COMPLETE = READY`, `READY_FOR_PHASE_18_PREPARATION = READY`, `READY_FOR_COMMERCIAL_LAUNCH = NOT_READY`.
+
+

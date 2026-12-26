@@ -37,8 +37,10 @@ export class GridFsProvider implements StorageProvider {
     const bucket = this.getBucket();
     return new Promise<string>((resolve, reject) => {
       const uploadStream = bucket.openUploadStream(params.filename, {
-        contentType: params.contentType,
-        metadata: params.metadata,
+        metadata: {
+          ...params.metadata,
+          contentType: params.contentType,
+        },
       });
 
       const readable = Readable.from(params.buffer);

@@ -1,8 +1,8 @@
-import { RouteErrorBoundary, Skeleton } from '@marketplace/ui';
-import { Suspense, lazy } from 'react';
+import { RouteErrorBoundary } from '@marketplace/ui';
+import { lazy } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { AdminLayout } from '../layouts/AdminLayout';
-import { useAdminAuthStore } from '../stores/authStore';
+import { LazyPage, ProtectedAdminRoute } from './RouteGuards';
 
 const AdminLoginPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.AdminLoginPage })));
 const CommissionRulesPage = lazy(() => import('../pages/CommissionRulesPage').then((m) => ({ default: m.CommissionRulesPage })));
@@ -21,29 +21,6 @@ const AdminSupportPage = lazy(() => import('../pages/ReturnsSupportPages').then(
 const AdminSystemJobsPage = lazy(() => import('../pages/SystemJobsPage').then((m) => ({ default: m.AdminSystemJobsPage })));
 const AdminDashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.AdminDashboardPage })));
 const AdminPlaceholderPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.AdminPlaceholderPage })));
-
-function RouteFallback() {
-  return (
-    <div className="space-y-4 py-6" aria-busy="true" aria-label="Loading page">
-      <Skeleton className="h-8 w-56" />
-      <Skeleton className="h-32 w-full" />
-      <Skeleton className="h-32 w-full" />
-    </div>
-  );
-}
-
-function LazyPage({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
-}
-
-function ProtectedAdminRoute({ children }: { children: React.ReactNode }) {
-  const user = useAdminAuthStore((state) => state.user);
-  const mfaVerified = useAdminAuthStore((state) => state.mfaVerified);
-  if (!user || !mfaVerified) {
-    return <Navigate to="/login" replace />;
-  }
-  return <LazyPage>{children}</LazyPage>;
-}
 
 export const router = createBrowserRouter([
   {

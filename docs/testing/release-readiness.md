@@ -1,40 +1,28 @@
-# Skinfinity Release Readiness Report (Phase 16)
+# Skinfinity Release Readiness Report (Phase 17)
 
 Date: 2026-12-26
 Branch: `main`
+Version: `0.1.0-alpha.1`
 Budget spend: **₹0**
 
 ## Readiness Decisions
 
 | Gate | Decision | Reason |
 |---|---|---|
-| `LOCAL_DEVELOPMENT_READY` | **YES** | All 9 packages build, typecheck, lint, unit tests, e2e tests, and all 7 live MongoDB Atlas integration suites pass on `skinfinity_test`. |
-| `READY_FOR_PHASE_17` | **YES** | Core architecture, security guards, live DB integration tests, and route-level lazy loading are verified and green. |
-| `READY_FOR_NON_COMMERCIAL_TEST_DEPLOYMENT` | **CONDITIONAL** | Upgrade Node.js to 24 LTS, install/run Playwright browser checks, and review `mongodb`/`sharp` patches before exposing test URLs externally. |
-| `READY_FOR_COMMERCIAL_LAUNCH` | **NO** | Blocked by: dependency advisories (`mongodb`, `sharp`, `zod`), real KYC encryption & malware scanning, real Razorpay sandbox/live onboarding & legal review, SMTP email verification/recovery, and full Playwright/a11y QA pass. |
+| `LOCAL_DEVELOPMENT_READY` | **READY** | All 9 packages build, typecheck, lint (**0 errors, 0 warnings**), unit tests (76 API + 3 utility), HTTP E2E (5/5), live MongoDB Atlas suites (7/7, 19/19 on `mongoose@9.13.6` + `mongodb@7.9` + `sharp@0.35.6`), and Playwright + `axe-core` browser suite (5/5, 0 violations) all pass. |
+| `PHASE_15_COMPLETE` | **CONDITIONALLY_READY** | Design system, lazy route splitting, sticky-safe CSS, live notifications, and `axe-core` contrast fixes are done; deeper inline account/admin forms remain lightweight shells. |
+| `PHASE_16_COMPLETE` | **READY** | Security hardening, dependency audit (`7 → 1`), Playwright + Chromium + `axe-core` execution, real screenshots, and all live DB suites verified. |
+| `PHASE_17_COMPLETE` | **CONDITIONALLY_READY** | CI/CD, governance docs, deployment prep, Playwright/a11y, `mongoose@9`/`sharp@0.35.6` upgrades are complete; local Node.js upgrade (`v20.18.0 → 24 LTS`) requires manual Windows install, and `zod` v4 migration remains open. |
+| `READY_FOR_PHASE_18_PREPARATION` | **READY** | All 3 frontends and backend build/start configurations, env inventory, backup plan, and rollback runbook are documented. |
+| `READY_FOR_NON_COMMERCIAL_TEST_DEPLOYMENT` | **CONDITIONALLY_READY** | Upgrade local Node.js to 24 LTS, configure staging DB user (`skinfinity_staging`), and keep `PAYMENT_MODE=sandbox` / `ENABLE_LIVE_PAYMENTS=false`. |
+| `READY_FOR_COMMERCIAL_LAUNCH` | **NOT_READY** | Blocked by: `zod@3.x` high advisory (`GHSA-mrhx-c7xc-m3w5`), KYC envelope encryption & malware scanning, SMTP email verification & password recovery, live Razorpay onboarding/legal review, and always-on worker hosting. |
 
-## Bundle Size Comparison (Route-Level Code Splitting)
-
-| Application | Before (Entry JS) | After (Entry JS) | Reduction |
-|---|---|---|---|
-| **Buyer (`apps/buyer`)** | `450.93 kB` (`135.41 kB` gzip) | `311.85 kB` (`99.18 kB` gzip) | **−30.8% raw / −26.8% gzip** |
-| **Seller (`apps/seller`)** | `437.02 kB` (`132.52 kB` gzip) | `309.04 kB` (`98.76 kB` gzip) | **−29.3% raw / −25.5% gzip** |
-| **Admin (`apps/admin`)** | `441.25 kB` (`132.41 kB` gzip) | `311.41 kB` (`99.24 kB` gzip) | **−29.4% raw / −25.1% gzip** |
-
-## Node.js LTS Upgrade Note (Windows)
-
-Local runtime is `v20.18.0`. To upgrade to Node.js 24 LTS when ready:
-```powershell
-winget install OpenJS.NodeJS.LTS
-node -v
-pnpm -v
-```
-Then re-run `pnpm build`, `pnpm test`, and `pnpm --filter @marketplace/api test:live`.
-
-## Playwright Setup Note (Optional ₹0 Local Browser QA)
-
-Playwright is not installed in this environment. To run browser tests and `axe-core` locally:
-```powershell
-pnpm add -D @playwright/test
-pnpm exec playwright install chromium
-```
+## Verification Summary
+- `pnpm audit --prod`: **7 → 1** (`0 critical`, `1 high` — `zod@3.25.76` only)
+- `pnpm build`: **9/9 packages passed**
+- `pnpm typecheck`: **14/14 tasks passed**
+- `pnpm lint`: **14/14 tasks passed (0 errors, 0 warnings)**
+- `pnpm test`: **14/14 tasks passed** (`@marketplace/api`: **15/15 suites, 76/76 tests**; `@marketplace/utilities`: **3/3**)
+- `pnpm --filter @marketplace/api test:e2e`: **2/2 suites, 5/5 tests passed**
+- `pnpm --filter @marketplace/api test:live` (`skinfinity_test`): **7/7 suites, 19/19 tests passed**
+- `pnpm exec playwright test` (Chromium `161.0.8219.4` + `axe-core@4.14.1`): **5/5 passed (0 violations)**

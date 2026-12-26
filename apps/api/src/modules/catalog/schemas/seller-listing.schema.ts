@@ -54,12 +54,10 @@ export class SellerListing {
 }
 
 export const SellerListingSchema = SchemaFactory.createForClass(SellerListing);
-SellerListingSchema.pre('validate', function (next) {
+SellerListingSchema.pre('validate', function () {
   if (this.sellingPricePaise > this.mrpPaise) {
-    next(new Error('sellingPricePaise cannot exceed mrpPaise'));
-    return;
+    throw new Error('sellingPricePaise cannot exceed mrpPaise');
   }
-  next();
 });
 SellerListingSchema.index({ sellerId: 1, sellerSku: 1 }, { unique: true, name: 'uq_listing_seller_sku' });
 SellerListingSchema.index({ productId: 1, listingStatus: 1, sellingPricePaise: 1 }, { name: 'idx_listing_product_active_price' });

@@ -1,9 +1,9 @@
-import { RouteErrorBoundary, Skeleton } from '@marketplace/ui';
-import { Suspense, lazy } from 'react';
-import { Navigate, createBrowserRouter } from 'react-router-dom';
+import { RouteErrorBoundary } from '@marketplace/ui';
+import { lazy } from 'react';
+import { createBrowserRouter } from 'react-router-dom';
 import { BuyerLayout } from '../layouts/BuyerLayout';
 import { HomePage, PlaceholderPage } from '../pages/Pages';
-import { useAuthStore } from '../stores/authStore';
+import { LazyPage, ProtectedBuyerRoute } from './RouteGuards';
 
 const BuyerLoginPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.BuyerLoginPage })));
 const BuyerRegisterPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.BuyerRegisterPage })));
@@ -22,28 +22,6 @@ const BuyerRefundsPage = lazy(() => import('../pages/ReturnsSupportPages').then(
 const BuyerReturnsPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.BuyerReturnsPage })));
 const BuyerSupportPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.BuyerSupportPage })));
 const OrderTrackingPage = lazy(() => import('../pages/TrackingPage').then((m) => ({ default: m.OrderTrackingPage })));
-
-function RouteFallback() {
-  return (
-    <div className="space-y-4 py-6" aria-busy="true" aria-label="Loading page">
-      <Skeleton className="h-8 w-56" />
-      <Skeleton className="h-32 w-full" />
-      <Skeleton className="h-32 w-full" />
-    </div>
-  );
-}
-
-function LazyPage({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
-}
-
-function ProtectedBuyerRoute({ children }: { children: React.ReactNode }) {
-  const user = useAuthStore((state) => state.user);
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-  return <LazyPage>{children}</LazyPage>;
-}
 
 export const router = createBrowserRouter([
   {

@@ -231,6 +231,33 @@ export class AdminService {
     return docModel.find({ sellerId }).sort({ submittedAt: -1 });
   }
 
+  async getSellerDetails(sellerId: Types.ObjectId) {
+    const { sellerModel, docModel, productModel, listingModel } = this.requireModels();
+    const seller = await sellerModel.findById(sellerId).lean();
+    if (!seller) {
+      throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Seller not found.' });
+    }
+
+    const [documents, totalProducts, approvedProducts, totalListings, serviceability] = await Promise.all([
+      docModel.find({ sellerId }).sort({ createdAt: -1 }).lean(),
+      productModel.countDocuments({ submittedBySellerId: sellerId }),
+      productModel.countDocuments({ submittedBySellerId: sellerId, approvalStatus: 'APPROVED' }),
+      listingModel.countDocuments({ sellerId }),
+      sellerModel.db.collection('seller_serviceability').find({ sellerId }).toArray(),
+    ]);
+
+    return {
+      seller,
+      documents,
+      serviceability,
+      metrics: {
+        totalProducts,
+        approvedProducts,
+        totalListings,
+      },
+    };
+  }
+
   async reviewSellerDocument(
     actor: AuthContext,
     sellerId: Types.ObjectId,

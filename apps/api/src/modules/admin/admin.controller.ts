@@ -62,6 +62,12 @@ export class AdminController {
     return { success: true, data: res.items, meta: res.meta };
   }
 
+  @RequirePermissions('seller.read')
+  @Get('sellers/:id')
+  async getSellerDetails(@Param('id', ParseObjectIdPipe) id: Types.ObjectId) {
+    return { success: true, data: await this.service.getSellerDetails(id) };
+  }
+
   @RequirePermissions('seller.approve')
   @Get('sellers/:id/documents')
   async getSellerDocuments(@Param('id', ParseObjectIdPipe) id: Types.ObjectId) {

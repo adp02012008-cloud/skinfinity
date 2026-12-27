@@ -331,3 +331,23 @@
   - `pnpm test`: **14/14** (`76/76` API, `3/3` utilities)
   - Updated Seller APK rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1` and reinstalled on `RZCY603ZCGN`.
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.5 — Admin Seller Verification Queue, Seller Details & Dashboard Fixes (Completed)
+
+- **Root causes diagnosed live on `skinfinity_staging`**:
+  1. `Pending Seller Verification` queried `?verificationStatus=SUBMITTED`, while the database stores `verificationStatus: "PENDING"` (verified on `Demo Essentials / Demo Traders`).
+  2. `AdminDashboardPage` read flat fields (`m.totalSellers`) instead of `admin.service.ts`'s nested response shape (`m.customers.total`, `m.sellers.total`, `m.sellers.pendingVerification`, etc.).
+- **Backend (`apps/api/src/modules/admin/`)**:
+  - Added `GET /api/v1/admin/sellers/:id` (`@RequirePermissions('seller.read')`) returning safe seller details, uploaded documents metadata, serviceability PIN rules, and operational counts (no secrets/hashes).
+- **Frontend (`apps/admin/`)**:
+  - Fixed `AdminDashboardPage` to display live nested metrics.
+  - Fixed `AdminSellersPage` pending queue filter to `?verificationStatus=PENDING` and replaced bare table buttons with **Review Application / View Details**.
+  - Built dedicated **`AdminSellerDetailPage`** (`/sellers/:id`): business info, address, private GridFS document download/accept/reject (using Bearer auth, no public URLs), delivery settings, operational metrics, staging settlement notice, and reason-required Approve/Reject/Suspend/Reactivate controls.
+  - Removed hardcoded default rejection reason; required explicit audit reasons.
+- **Verification**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)**
+  - `pnpm test`: **14/14** (`76/76` API, `3/3` utilities)
+- **Manual Render deploy required**: Yes — click **Manual Deploy → Deploy latest commit** on Render for `GET /api/v1/admin/sellers/:id`.
+- **Android APKs**: No rebuild required (zero Android app code changes).
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

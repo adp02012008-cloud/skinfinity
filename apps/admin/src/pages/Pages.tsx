@@ -5,16 +5,11 @@ import { apiClient } from '../lib/api';
 import { useAdminAuthStore } from '../stores/authStore';
 
 interface DashboardMetrics {
-  totalCustomers?: number;
-  totalSellers?: number;
-  pendingSellers?: number;
-  pendingProducts?: number;
-  totalProducts?: number;
-  activeListings?: number;
-  lowStockCount?: number;
-  outOfStockCount?: number;
-  totalOrders?: number;
-  openReturns?: number;
+  customers?: { total: number; active: number; suspended: number };
+  sellers?: { total: number; pendingVerification: number; approved: number; suspended: number };
+  catalogue?: { totalProducts: number; pendingApproval: number; approvedProducts: number; activeListings: number };
+  inventory?: { lowStock: number; outOfStock: number };
+  storage?: { failedUploads: number };
 }
 
 export function AdminDashboardPage() {
@@ -27,14 +22,14 @@ export function AdminDashboardPage() {
 
   const m = data?.data ?? {};
   const cards = [
-    { label: 'Total Customers', value: m.totalCustomers ?? 0, to: '/customers' },
-    { label: 'Total Sellers', value: m.totalSellers ?? 0, to: '/sellers' },
-    { label: 'Pending Sellers', value: m.pendingSellers ?? 0, to: '/sellers/pending' },
-    { label: 'Pending Products', value: m.pendingProducts ?? 0, to: '/products/pending' },
-    { label: 'Total Products', value: m.totalProducts ?? 0, to: '/products' },
-    { label: 'Active Listings', value: m.activeListings ?? 0, to: '/listings' },
-    { label: 'Low Stock Alerts', value: m.lowStockCount ?? 0, to: '/inventory' },
-    { label: 'Out of Stock', value: m.outOfStockCount ?? 0, to: '/inventory' },
+    { label: 'Total Customers', value: m.customers?.total ?? 0, to: '/customers' },
+    { label: 'Total Sellers', value: m.sellers?.total ?? 0, to: '/sellers' },
+    { label: 'Pending Sellers', value: m.sellers?.pendingVerification ?? 0, to: '/sellers/pending' },
+    { label: 'Pending Products', value: m.catalogue?.pendingApproval ?? 0, to: '/products/pending' },
+    { label: 'Total Products', value: m.catalogue?.totalProducts ?? 0, to: '/products' },
+    { label: 'Active Listings', value: m.catalogue?.activeListings ?? 0, to: '/listings' },
+    { label: 'Low Stock Alerts', value: m.inventory?.lowStock ?? 0, to: '/inventory' },
+    { label: 'Out of Stock', value: m.inventory?.outOfStock ?? 0, to: '/inventory' },
   ];
 
   return (

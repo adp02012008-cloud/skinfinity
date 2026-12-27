@@ -9,9 +9,13 @@
     "preview": "vite preview --port 5174 --strictPort",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
-    "test": "node -e \"console.log('Seller foundation tests will be added with features')\""
+    "test": "node -e \"console.log('Seller foundation tests will be added with features')\"",
+    "android:sync": "pnpm build && cap sync android",
+    "android:open": "cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "@hookform/resolvers": "^7.0.29",
     "@marketplace/api-client": "workspace:*",
     "@marketplace/shared-types": "workspace:*",
@@ -28,6 +32,7 @@
     "zustand": "^5.0.3"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

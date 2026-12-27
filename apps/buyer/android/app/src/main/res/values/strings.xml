@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sk infinity</string>
+    <string name="title_activity_main">Sk infinity</string>
+    <string name="package_name">in.skinfinity.buyer</string>
+    <string name="custom_url_scheme">in.skinfinity.buyer</string>
+</resources>

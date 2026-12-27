@@ -249,5 +249,24 @@
 - **Readiness**: `PHASE_18_COMPLETE = READY` (non-commercial staging), `READY_FOR_PHASE_19_ANDROID_CONVERSION = READY`, `READY_FOR_COMMERCIAL_LAUNCH = NOT_READY`.
 
 
+## Phase 19 — Capacitor 9 Android Conversion (Buyer & Seller Apps — Completed)
+
+- **Scope**: Converted `apps/buyer` (`in.skinfinity.buyer`, **Sk infinity**) and `apps/seller` (`in.skinfinity.seller`, **Skinfinity Seller**) to native Android projects using **Capacitor 9.2.1**. `apps/admin` remains web-only.
+- **Verified Toolchain (zero reinstalls)**:
+  - OpenJDK `25.0.2` (`C:\Program Files\Android\Android Studio\jbr`)
+  - Gradle Wrapper `9.8.2` · AGP `9.4.1` · `minSdkVersion = 26` · `compileSdkVersion = 37` · `targetSdkVersion = 37`
+  - Android SDK `C:\Users\adp02\AppData\Local\Android\Sdk`
+- **Configuration**:
+  - `apps/buyer/capacitor.config.ts` & `apps/seller/capacitor.config.ts` (`androidScheme: 'https'`, `allowMixedContent: false`, `webContentsDebuggingEnabled: false`).
+  - Added `android:sync` and `android:open` scripts to both app `package.json` files.
+  - Added `docs/mobile/android-capacitor-setup.md`.
+- **Real APK Builds Verified**:
+  - Buyer debug APK (`apps/buyer/android/app/build/outputs/apk/debug/app-debug.apk`): **BUILD SUCCESSFUL** (62 actionable tasks).
+  - Seller debug APK (`apps/seller/android/app/build/outputs/apk/debug/app-debug.apk`): verified in Phase 19.
+- **Honest next step**: Physical Android device or AVD testing required before Phase 20 (Google Play Console registration ~₹2,500 deferred until commercial readiness).
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+
 
 

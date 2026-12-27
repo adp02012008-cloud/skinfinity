@@ -6,6 +6,10 @@ import { LazyPage, ProtectedSellerRoute } from './RouteGuards';
 
 const SellerLoginPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SellerLoginPage })));
 const SellerStatusPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SellerStatusPage })));
+const SellerProfilePage = lazy(() => import('../pages/BusinessPages').then((m) => ({ default: m.SellerProfilePage })));
+const SellerDocumentsPage = lazy(() => import('../pages/BusinessPages').then((m) => ({ default: m.SellerDocumentsPage })));
+const SellerDeliverySettingsPage = lazy(() => import('../pages/BusinessPages').then((m) => ({ default: m.SellerDeliverySettingsPage })));
+const SellerStaffPage = lazy(() => import('../pages/BusinessPages').then((m) => ({ default: m.SellerStaffPage })));
 const SellerEarningsPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.SellerEarningsPage })));
 const SellerLedgerPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.SellerLedgerPage })));
 const SellerSettlementsPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.SellerSettlementsPage })));
@@ -18,8 +22,10 @@ const SellerSupportPage = lazy(() => import('../pages/ReturnsSupportPages').then
 const SellerShipmentDetailPage = lazy(() => import('../pages/ShipmentsPages').then((m) => ({ default: m.SellerShipmentDetailPage })));
 const SellerShipmentsPage = lazy(() => import('../pages/ShipmentsPages').then((m) => ({ default: m.SellerShipmentsPage })));
 const DashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.DashboardPage })));
+const SellerProductsPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerProductsPage })));
 const AddProductPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.AddProductPage })));
-const SellerSectionPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerSectionPage })));
+const SellerListingsPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerListingsPage })));
+const SellerInventoryPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerInventoryPage })));
 
 export const router = createBrowserRouter([
   {
@@ -49,7 +55,7 @@ export const router = createBrowserRouter([
             <SellerStatusPage
               title="Verification Rejected"
               badge="Action Required"
-              description="Review the rejection reason and resubmit corrected onboarding documents."
+              description="Review the rejection reason and resubmit corrected onboarding details."
             />
           </LazyPage>
         ),
@@ -67,48 +73,10 @@ export const router = createBrowserRouter([
         ),
       },
       { path: 'dashboard', element: <ProtectedSellerRoute><DashboardPage /></ProtectedSellerRoute> },
-      {
-        path: 'products',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Products"
-              description="Manage your draft, pending, approved, and rejected product submissions."
-              emptyTitle="No products yet"
-              emptyDescription="Create your first product draft or list an approved master product."
-              actionTo="/products/new"
-              actionLabel="Add Product"
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
+      { path: 'products', element: <ProtectedSellerRoute><SellerProductsPage /></ProtectedSellerRoute> },
       { path: 'products/new', element: <ProtectedSellerRoute><AddProductPage /></ProtectedSellerRoute> },
-      {
-        path: 'listings',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Seller Listings"
-              description="Set your independent SKUs, selling prices (in paise/INR), and active status."
-              emptyTitle="No listings yet"
-              emptyDescription="Add a listing for an approved product to start selling on Sk infinity."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
-      {
-        path: 'inventory',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Inventory Management"
-              description="Track available vs. reserved stock, safety-stock thresholds, and movement history."
-              emptyTitle="No inventory records"
-              emptyDescription="Inventory records are created automatically when you create a listing."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
+      { path: 'listings', element: <ProtectedSellerRoute><SellerListingsPage /></ProtectedSellerRoute> },
+      { path: 'inventory', element: <ProtectedSellerRoute><SellerInventoryPage /></ProtectedSellerRoute> },
       { path: 'orders', element: <ProtectedSellerRoute><SellerOrdersPage /></ProtectedSellerRoute> },
       { path: 'orders/new', element: <ProtectedSellerRoute><SellerOrdersPage statusFilter="CONFIRMED" /></ProtectedSellerRoute> },
       { path: 'orders/accepted', element: <ProtectedSellerRoute><SellerOrdersPage statusFilter="ACCEPTED" /></ProtectedSellerRoute> },
@@ -125,58 +93,10 @@ export const router = createBrowserRouter([
       { path: 'finance/commission', element: <ProtectedSellerRoute><SellerEarningsPage /></ProtectedSellerRoute> },
       { path: 'finance/ledger', element: <ProtectedSellerRoute><SellerLedgerPage /></ProtectedSellerRoute> },
       { path: 'finance/settlements', element: <ProtectedSellerRoute><SellerSettlementsPage /></ProtectedSellerRoute> },
-      {
-        path: 'business/profile',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Business Profile"
-              description="Manage store display name, branding logo/banner, and contact details."
-              emptyTitle="Connect MongoDB to edit store profile"
-              emptyDescription="Powered by GET/PATCH /api/v1/seller/profile."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
-      {
-        path: 'business/documents',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Verification Documents"
-              description="Upload and track business verification documents stored privately in GridFS."
-              emptyTitle="No documents uploaded"
-              emptyDescription="Powered by GET/POST /api/v1/seller/documents."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
-      {
-        path: 'business/staff',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Staff Management"
-              description="Manage SELLER_OWNER, SELLER_MANAGER, and SELLER_STAFF memberships."
-              emptyTitle="No additional staff members"
-              emptyDescription="Powered by GET/PATCH/DELETE /api/v1/seller/staff."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
-      {
-        path: 'settings/delivery',
-        element: (
-          <ProtectedSellerRoute>
-            <SellerSectionPage
-              title="Delivery Settings"
-              description="Configure serviceable PIN codes, shipping charges, and estimated delivery days."
-              emptyTitle="No delivery rules configured"
-              emptyDescription="Powered by GET/POST/DELETE /api/v1/seller/serviceability."
-            />
-          </ProtectedSellerRoute>
-        ),
-      },
+      { path: 'business/profile', element: <ProtectedSellerRoute><SellerProfilePage /></ProtectedSellerRoute> },
+      { path: 'business/documents', element: <ProtectedSellerRoute><SellerDocumentsPage /></ProtectedSellerRoute> },
+      { path: 'business/staff', element: <ProtectedSellerRoute><SellerStaffPage /></ProtectedSellerRoute> },
+      { path: 'settings/delivery', element: <ProtectedSellerRoute><SellerDeliverySettingsPage /></ProtectedSellerRoute> },
       { path: 'notifications', element: <ProtectedSellerRoute><SellerNotificationsPage /></ProtectedSellerRoute> },
       { path: 'support', element: <ProtectedSellerRoute><SellerSupportPage /></ProtectedSellerRoute> },
     ],

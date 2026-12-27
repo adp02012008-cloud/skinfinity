@@ -312,3 +312,22 @@
 
 
 
+
+
+## Phase 19.4 — Complete Seller Registration, Onboarding & Full Seller Portal (Completed)
+
+- **Seller Registration & 7-Step Onboarding (`apps/seller/src/pages/OnboardingPage.tsx`)**:
+  - Replaced placeholder wizard with real `POST /api/v1/seller/register` (Full Name, Email, Phone, Password 15+ chars, Confirm Password, Business Name, Store Name, Business Type, Terms), Android Keystore token storage, and live `PATCH /seller/profile`, GridFS sample doc upload, `POST /seller/serviceability`, and `POST /seller/onboarding/submit`.
+  - Clearly marks staging-only restrictions (no real KYC docs or bank details collected).
+- **Seller Portal Pages Wired to Live APIs**:
+  - `DashboardPage` (`GET /seller/dashboard`).
+  - `SellerProductsPage`, `AddProductPage` (real categories, brands, GridFS image upload, draft/submit), `SellerListingsPage` (create, activate/deactivate), `SellerInventoryPage` (adjust stock).
+  - `BusinessPages.tsx`: `SellerProfilePage`, `SellerDocumentsPage`, `SellerDeliverySettingsPage`, `SellerStaffPage`.
+- **Seller Mobile UI (`apps/seller/src/layouts/SellerLayout.tsx`)**:
+  - Fixed header truncation (`Skinfinity Seller` on narrow phones, `Skinfinity Seller Centre` on `sm:`+).
+  - Replaced overflowing horizontal tab bar with an accessible collapsible hamburger navigation drawer.
+- **Verification**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)**
+  - `pnpm test`: **14/14** (`76/76` API, `3/3` utilities)
+  - Updated Seller APK rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1` and reinstalled on `RZCY603ZCGN`.
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

@@ -110,11 +110,11 @@ export function SellerLayout() {
       </aside>
 
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 sm:px-6">
+        <header className="safe-top sticky top-0 z-10 flex min-h-16 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 sm:px-6">
           <span className="truncate text-sm font-semibold text-slate-900">
             Skinfinity Seller Centre
           </span>
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             <BackendStatusBadge status={status} />
             {user ? (
               <button
@@ -136,18 +136,17 @@ export function SellerLayout() {
           </div>
         </header>
 
-        <nav className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 md:hidden">
+        <nav className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 md:hidden" aria-label="Seller mobile navigation">
           {navSections
             .flatMap((s) => s.items)
-            .slice(0, 7)
             .map(({ to, label }) => (
               <NavLink
                 key={to}
                 to={to}
                 className={({ isActive }) =>
                   cn(
-                    'whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium',
-                    isActive ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600',
+                    'shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium',
+                    isActive ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-100',
                   )
                 }
               >
@@ -156,7 +155,7 @@ export function SellerLayout() {
             ))}
         </nav>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
+        <main className="safe-bottom mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
           <Outlet />
         </main>
       </div>

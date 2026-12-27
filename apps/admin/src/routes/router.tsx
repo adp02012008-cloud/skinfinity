@@ -5,6 +5,11 @@ import { AdminLayout } from '../layouts/AdminLayout';
 import { LazyPage, ProtectedAdminRoute } from './RouteGuards';
 
 const AdminLoginPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.AdminLoginPage })));
+const AdminProductsPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminProductsPage })));
+const AdminCategoriesPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminCategoriesPage })));
+const AdminBrandsPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminBrandsPage })));
+const AdminListingsPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminListingsPage })));
+const AdminInventoryPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminInventoryPage })));
 const CommissionRulesPage = lazy(() => import('../pages/CommissionRulesPage').then((m) => ({ default: m.CommissionRulesPage })));
 const AdminDeliveryPage = lazy(() => import('../pages/DeliveryPages').then((m) => ({ default: m.AdminDeliveryPage })));
 const AdminLedgerPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.AdminLedgerPage })));
@@ -18,9 +23,14 @@ const AdminReservationsPage = lazy(() => import('../pages/OrdersPages').then((m)
 const AdminDisputesPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.AdminDisputesPage })));
 const AdminReturnsPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.AdminReturnsPage })));
 const AdminSupportPage = lazy(() => import('../pages/ReturnsSupportPages').then((m) => ({ default: m.AdminSupportPage })));
+const AdminStoragePage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminStoragePage })));
+const AdminAdministratorsPage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminAdministratorsPage })));
+const AdminAuditLogsPage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminAuditLogsPage })));
+const AdminSettingsPage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminSettingsPage })));
 const AdminSystemJobsPage = lazy(() => import('../pages/SystemJobsPage').then((m) => ({ default: m.AdminSystemJobsPage })));
 const AdminDashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.AdminDashboardPage })));
-const AdminPlaceholderPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.AdminPlaceholderPage })));
+const AdminCustomersPage = lazy(() => import('../pages/UsersSellersPages').then((m) => ({ default: m.AdminCustomersPage })));
+const AdminSellersPage = lazy(() => import('../pages/UsersSellersPages').then((m) => ({ default: m.AdminSellersPage })));
 
 export const router = createBrowserRouter([
   {
@@ -30,15 +40,15 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="/login" replace /> },
       { path: 'login', element: <LazyPage><AdminLoginPage /></LazyPage> },
       { path: 'dashboard', element: <ProtectedAdminRoute><AdminDashboardPage /></ProtectedAdminRoute> },
-      { path: 'customers', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Customer Management" description="Powered by GET /api/v1/admin/users and suspend/reactivate actions." /></ProtectedAdminRoute> },
-      { path: 'sellers', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Seller Management" description="Powered by GET /api/v1/admin/sellers and moderation endpoints." /></ProtectedAdminRoute> },
-      { path: 'sellers/pending', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Pending Seller Verification" description="Review documents and approve/reject via /api/v1/admin/sellers/:id/{approve,reject}." /></ProtectedAdminRoute> },
-      { path: 'products', element: <ProtectedAdminRoute><AdminPlaceholderPage title="All Products" description="Powered by GET /api/v1/admin/products." /></ProtectedAdminRoute> },
-      { path: 'products/pending', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Pending Product Approval" description="Approve, reject, or archive via /api/v1/admin/products/:id/{approve,reject,archive}." /></ProtectedAdminRoute> },
-      { path: 'categories', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Category Management" description="Hierarchical categories protected against circular references." /></ProtectedAdminRoute> },
-      { path: 'brands', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Brand Management" description="Create and update marketplace brands." /></ProtectedAdminRoute> },
-      { path: 'listings', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Seller Listings" description="Inspect and moderate individual seller offers." /></ProtectedAdminRoute> },
-      { path: 'inventory', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Inventory Monitoring" description="Read-only marketplace inventory monitoring (low-stock & out-of-stock)." /></ProtectedAdminRoute> },
+      { path: 'customers', element: <ProtectedAdminRoute><AdminCustomersPage /></ProtectedAdminRoute> },
+      { path: 'sellers', element: <ProtectedAdminRoute><AdminSellersPage /></ProtectedAdminRoute> },
+      { path: 'sellers/pending', element: <ProtectedAdminRoute><AdminSellersPage pendingOnly /></ProtectedAdminRoute> },
+      { path: 'products', element: <ProtectedAdminRoute><AdminProductsPage /></ProtectedAdminRoute> },
+      { path: 'products/pending', element: <ProtectedAdminRoute><AdminProductsPage pendingOnly /></ProtectedAdminRoute> },
+      { path: 'categories', element: <ProtectedAdminRoute><AdminCategoriesPage /></ProtectedAdminRoute> },
+      { path: 'brands', element: <ProtectedAdminRoute><AdminBrandsPage /></ProtectedAdminRoute> },
+      { path: 'listings', element: <ProtectedAdminRoute><AdminListingsPage /></ProtectedAdminRoute> },
+      { path: 'inventory', element: <ProtectedAdminRoute><AdminInventoryPage /></ProtectedAdminRoute> },
       { path: 'orders', element: <ProtectedAdminRoute><AdminOrdersPage /></ProtectedAdminRoute> },
       { path: 'orders/:id', element: <ProtectedAdminRoute><AdminOrderDetailPage /></ProtectedAdminRoute> },
       { path: 'inventory/reservations', element: <ProtectedAdminRoute><AdminReservationsPage /></ProtectedAdminRoute> },
@@ -53,15 +63,15 @@ export const router = createBrowserRouter([
       { path: 'finance/settlements', element: <ProtectedAdminRoute><AdminSettlementsPage /></ProtectedAdminRoute> },
       { path: 'finance/refunds', element: <ProtectedAdminRoute><AdminRefundsPage /></ProtectedAdminRoute> },
       { path: 'finance/reconciliation', element: <ProtectedAdminRoute><AdminSettlementsPage /></ProtectedAdminRoute> },
-      { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketing & Banners" description="Banner & coupon configuration (redemption supported in commerce engine)." /></ProtectedAdminRoute> },
-      { path: 'reports', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Reports & Analytics" description="Data-backed customer, seller, product, and inventory reports." /></ProtectedAdminRoute> },
-      { path: 'storage', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Storage Management" description="MongoDB GridFS usage monitoring via GET /api/v1/admin/storage/usage." /></ProtectedAdminRoute> },
-      { path: 'administrators', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Administrators & Roles" description="Least-privilege role and admin account overview." /></ProtectedAdminRoute> },
-      { path: 'audit-logs', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Audit Logs" description="Read-only sensitive action history via GET /api/v1/admin/audit-logs." /></ProtectedAdminRoute> },
+      { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminDashboardPage /></ProtectedAdminRoute> },
+      { path: 'reports', element: <ProtectedAdminRoute><AdminDashboardPage /></ProtectedAdminRoute> },
+      { path: 'storage', element: <ProtectedAdminRoute><AdminStoragePage /></ProtectedAdminRoute> },
+      { path: 'administrators', element: <ProtectedAdminRoute><AdminAdministratorsPage /></ProtectedAdminRoute> },
+      { path: 'audit-logs', element: <ProtectedAdminRoute><AdminAuditLogsPage /></ProtectedAdminRoute> },
       { path: 'system/jobs', element: <ProtectedAdminRoute><AdminSystemJobsPage /></ProtectedAdminRoute> },
       { path: 'system/dead-letter', element: <ProtectedAdminRoute><AdminSystemJobsPage /></ProtectedAdminRoute> },
       { path: 'notifications', element: <ProtectedAdminRoute><AdminNotificationsPage /></ProtectedAdminRoute> },
-      { path: 'settings', element: <ProtectedAdminRoute><AdminPlaceholderPage title="Marketplace Settings" description="Non-secret marketplace settings (secret-like keys blocked)." /></ProtectedAdminRoute> },
+      { path: 'settings', element: <ProtectedAdminRoute><AdminSettingsPage /></ProtectedAdminRoute> },
     ],
   },
 ]);

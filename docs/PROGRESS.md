@@ -267,6 +267,30 @@
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
 
 
+## Phase 19.2 — Full Marketplace Functionality Recovery & Real API Integration (Completed)
+
+- **Shared UI (`packages/ui`)**: Added `inverse` and `outlineInverse` variants to `Button` (fixes the 3 invisible white buttons on the Buyer hero card caused by Tailwind cascade conflict without `tailwind-merge`).
+- **Buyer (`apps/buyer`)**:
+  - Updated `BuyerLayout.tsx` (removed `"foundation"` footer text, added Capacitor `.safe-top` / `.safe-bottom`).
+  - Wired live `HomePage` (`GET /api/v1/homepage` categories & featured products).
+  - Wired real `ProductsPage`, `CategoriesPage`, `BrandsPage`, `SearchPage`, `ProductDetailPage` (multi-seller offers, PIN serviceability check, Add to Cart, Add to Wishlist), and `WishlistPage`.
+  - Built full `AccountPages.tsx` (`/account`, `/account/profile`, `/account/addresses`, `/account/security`, `/account/sessions`, working **Sign Out** button calling `POST /auth/logout`).
+  - Added startup silent session restoration via `POST /api/v1/auth/refresh` (`X-Portal-Context: BUYER`).
+- **Admin (`apps/admin`)**:
+  - Replaced all Phase 2 placeholder pages with real API-connected views: `AdminDashboardPage`, `AdminCustomersPage`, `AdminSellersPage` (with pending verification filter + approve/reject/suspend/reactivate), `AdminProductsPage`, `AdminCategoriesPage`, `AdminBrandsPage`, `AdminListingsPage`, `AdminInventoryPage`, `AdminStoragePage`, `AdminAdministratorsPage`, `AdminAuditLogsPage`, and `AdminSettingsPage`.
+  - Added startup silent session restoration (`X-Portal-Context: ADMIN`) and server-revoking `POST /auth/logout`.
+- **Seller (`apps/seller`)**:
+  - Added startup silent session restoration (`X-Portal-Context: SELLER`), server-revoking `POST /auth/logout`, full mobile nav items, and Capacitor safe-area padding.
+- **API client (`packages/api-client`)**: Added typed `get`, `post`, `patch`, and `delete` convenience methods.
+- **Staging data**: Idempotently seeded 6 categories (`Electronics`, `Fashion`, `Home & Kitchen`, `Beauty & Personal Care`, `Sports & Fitness`, `Books & Stationery`) into `skinfinity_staging` — verified live via `GET https://skinfinity-api-staging.onrender.com/api/v1/categories`.
+- **Verification**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)**
+  - `pnpm test`: **14/14** (`76/76` API, `3/3` utilities)
+  - Both Android APKs rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1` and reinstalled on `RZCY603ZCGN`.
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+
 
 
 

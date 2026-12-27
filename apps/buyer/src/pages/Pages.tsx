@@ -1,12 +1,48 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Card } from '@marketplace/ui';
-import { Package, Search, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, Skeleton } from '@marketplace/ui';
+import { formatPaiseToInr } from '@marketplace/utilities';
+import { FolderTree, Package, Search, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import { apiClient, appConfig } from '../lib/api';
+
+interface CategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+}
+
+interface ProductItem {
+  id: string;
+  name: string;
+  slug: string;
+  brandName?: string;
+  primaryImageId?: string;
+  lowestPricePaise?: number;
+  mrpPaise?: number;
+  inStock?: boolean;
+}
+
+interface HomepageData {
+  categories?: CategoryItem[];
+  featuredProducts?: ProductItem[];
+  brands?: Array<{ id: string; name: string; slug: string }>;
+}
 
 export function HomePage() {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['buyer', 'homepage'],
+    queryFn: () => apiClient.get<{ success: boolean; data: HomepageData }>('/homepage'),
+    staleTime: 60_000,
+  });
+
+  const categories = data?.data?.categories ?? [];
+  const products = data?.data?.featuredProducts ?? [];
+
   return (
     <div className="space-y-6 pb-8">
       <Card className="bg-gradient-to-br from-indigo-600 to-slate-900 p-6 text-white sm:p-10">
-        <Badge tone="info" className="border-white/20 bg-white/10 text-white">
+        <Badge tone="info" className="border-white/25 bg-white/15 text-white">
           Sk infinity Marketplace
         </Badge>
         <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
@@ -18,30 +54,114 @@ export function HomePage() {
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link to="/products">
-            <Button className="bg-white text-slate-900 hover:bg-slate-100">
-              <ShoppingBag className="mr-1.5 h-4 w-4" />
-              Browse Products
+            <Button variant="inverse">
+              <ShoppingBag className="h-4 w-4" />
+              <span>Browse Products</span>
             </Button>
           </Link>
           <Link to="/search">
-            <Button
-              variant="outline"
-              className="border-white/40 bg-transparent text-white hover:bg-white/10"
-            >
-              <Search className="mr-1.5 h-4 w-4" />
-              Search Store
+            <Button variant="outlineInverse">
+              <Search className="h-4 w-4" />
+              <span>Search Store</span>
             </Button>
           </Link>
           <Link to="/register">
-            <Button
-              variant="outline"
-              className="border-white/40 bg-transparent text-white hover:bg-white/10"
-            >
-              Create Account
+            <Button variant="outlineInverse">
+              <span>Create Account</span>
             </Button>
           </Link>
         </div>
       </Card>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-slate-900">Shop by Category</h2>
+          <Link to="/categories" className="text-sm font-medium text-indigo-600 hover:underline">
+            View all
+          </Link>
+        </div>
+        {isLoading ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {[1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-20 w-full" />)}
+          </div>
+        ) : categories.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {categories.slice(0, 6).map((cat) => (
+              <Link key={cat.id} to={`/category/${cat.slug}`}>
+                <Card className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center transition-shadow hover:shadow-md">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+                    <FolderTree className="h-4 w-4" />
+                  </span>
+                  <span className="text-xs font-semibold text-slate-900 sm:text-sm">{cat.name}</span>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <Card className="p-4 text-sm text-slate-600">
+            Categories are being set up by the marketplace team. Check back soon.
+          </Card>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-slate-900">Featured Products</h2>
+          <Link to="/products" className="text-sm font-medium text-indigo-600 hover:underline">
+            Browse all
+          </Link>
+        </div>
+        {isLoading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-64 w-full" />)}
+          </div>
+        ) : isError ? (
+          <Card className="p-4 text-sm text-rose-700">
+            Unable to load catalogue right now. Please try again shortly.
+          </Card>
+        ) : products.length > 0 ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {products.slice(0, 8).map((product) => (
+              <Link key={product.id} to={`/product/${product.slug}`}>
+                <Card className="flex h-full flex-col overflow-hidden p-0 transition-shadow hover:shadow-md">
+                  <div className="flex aspect-square items-center justify-center bg-slate-100">
+                    {product.primaryImageId ? (
+                      <img
+                        src={`${appConfig.apiBaseUrl}/files/public/${product.primaryImageId}`}
+                        alt={product.name}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Package className="h-10 w-10 text-slate-300" />
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col p-4">
+                    <p className="line-clamp-2 text-sm font-semibold text-slate-900">{product.name}</p>
+                    {product.brandName ? (
+                      <p className="mt-0.5 text-xs text-slate-500">{product.brandName}</p>
+                    ) : null}
+                    <div className="mt-auto pt-3">
+                      {typeof product.lowestPricePaise === 'number' ? (
+                        <p className="text-base font-bold text-slate-900">
+                          {formatPaiseToInr(product.lowestPricePaise)}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-slate-500">View offers</p>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            title="New products arriving soon"
+            description="Approved products from independent sellers will appear here automatically."
+          />
+        )}
+      </section>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="flex items-start gap-3">
@@ -78,26 +198,6 @@ export function HomePage() {
           </div>
         </Card>
       </div>
-
-      <Card className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">Ready to explore?</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Browse categories, brands, and live approved listings across the marketplace.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link to="/categories">
-            <Button variant="outline">Categories</Button>
-          </Link>
-          <Link to="/brands">
-            <Button variant="outline">Brands</Button>
-          </Link>
-          <Link to="/cart">
-            <Button>View Cart</Button>
-          </Link>
-        </div>
-      </Card>
     </div>
   );
 }

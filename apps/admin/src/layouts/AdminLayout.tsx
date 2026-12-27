@@ -23,6 +23,7 @@ import {
 import { BackendStatusBadge } from '@marketplace/ui';
 import { cn } from '@marketplace/utilities';
 import { useBackendHealth } from '../hooks/useBackendHealth';
+import { appConfig } from '../lib/api';
 import { useAdminAuthStore } from '../stores/authStore';
 
 const sections = [
@@ -80,11 +81,20 @@ export function AdminLayout() {
   const { status } = useBackendHealth();
   const navigate = useNavigate();
   const user = useAdminAuthStore((s) => s.user);
+  const accessToken = useAdminAuthStore((s) => s.accessToken);
   const clearSession = useAdminAuthStore((s) => s.clearSession);
 
-  const handleLogout = () => {
-    clearSession();
-    navigate('/login');
+  const handleLogout = async () => {
+    try {
+      await fetch(`${appConfig.apiBaseUrl}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      });
+    } finally {
+      clearSession();
+      navigate('/login');
+    }
   };
 
   return (

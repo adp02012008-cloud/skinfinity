@@ -47,6 +47,10 @@ export interface ApiRequestOptions extends RequestInit {
 
 export interface ApiClient {
   request<T>(path: string, init?: ApiRequestOptions): Promise<T>;
+  get<T>(path: string, accessToken?: string): Promise<T>;
+  post<T>(path: string, body?: unknown, accessToken?: string): Promise<T>;
+  patch<T>(path: string, body?: unknown, accessToken?: string): Promise<T>;
+  delete<T>(path: string, accessToken?: string): Promise<T>;
   getHealth(): Promise<HealthResponse>;
   getReadiness(): Promise<ReadinessResponse>;
   getCart(headers?: Record<string, string>): Promise<Cart>;
@@ -176,6 +180,28 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
 
   return {
     request,
+    get: <T>(path: string, accessToken?: string) =>
+      request<T>(path, {
+        method: 'GET',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      }),
+    post: <T>(path: string, body?: unknown, accessToken?: string) =>
+      request<T>(path, {
+        method: 'POST',
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      }),
+    patch: <T>(path: string, body?: unknown, accessToken?: string) =>
+      request<T>(path, {
+        method: 'PATCH',
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      }),
+    delete: <T>(path: string, accessToken?: string) =>
+      request<T>(path, {
+        method: 'DELETE',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      }),
     getHealth: () => request<HealthResponse>('/health', { method: 'GET' }),
     getReadiness: () => request<ReadinessResponse>('/health/ready', { method: 'GET' }),
     getCart: (headers) => request<Cart>('/cart', { method: 'GET', headers }),

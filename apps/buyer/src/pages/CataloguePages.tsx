@@ -1,24 +1,294 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Badge, Button, Card, EmptyState, Input } from '@marketplace/ui';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Badge, Button, Card, EmptyState, Input, Skeleton } from '@marketplace/ui';
+import { formatPaiseToInr } from '@marketplace/utilities';
+import { Heart, Package, ShoppingCart, Trash2 } from 'lucide-react';
+import { apiClient, appConfig } from '../lib/api';
+import { useAuthStore } from '../stores/authStore';
+
+interface ProductSummary {
+  id: string;
+  name: string;
+  slug: string;
+  brandName?: string;
+  primaryImageId?: string;
+  lowestPricePaise?: number;
+  mrpPaise?: number;
+  inStock?: boolean;
+}
+
+interface CategoryRecord {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+}
+
+interface BrandRecord {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+}
+
+function ProductGrid({ items }: { items: ProductSummary[] }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {items.map((product) => (
+        <Link key={product.id} to={`/product/${product.slug}`}>
+          <Card className="flex h-full flex-col overflow-hidden p-0 transition-shadow hover:shadow-md">
+            <div className="flex aspect-square items-center justify-center bg-slate-100">
+              {product.primaryImageId ? (
+                <img
+                  src={`${appConfig.apiBaseUrl}/files/public/${product.primaryImageId}`}
+                  alt={product.name}
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                />
+              ) : (
+                <Package className="h-10 w-10 text-slate-300" />
+              )}
+            </div>
+            <div className="flex flex-1 flex-col p-4">
+              <p className="line-clamp-2 text-sm font-semibold text-slate-900">{product.name}</p>
+              {product.brandName ? (
+                <p className="mt-0.5 text-xs text-slate-500">{product.brandName}</p>
+              ) : null}
+              <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                {typeof product.lowestPricePaise === 'number' ? (
+                  <p className="text-base font-bold text-slate-900">
+                    {formatPaiseToInr(product.lowestPricePaise)}
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-500">Check offers</p>
+                )}
+                {product.inStock === false ? <Badge tone="danger">Out of stock</Badge> : null}
+              </div>
+            </div>
+          </Card>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+export function ProductsPage({ title = 'All Products', description = 'Browse approved products from sellers on Sk infinity.' }: { title?: string; description?: string }) {
+  const { slug } = useParams();
+  const [sort, setSort] = useState('newest');
+  const queryKey = ['buyer', 'products', slug ?? 'all', sort];
+  const { data, isLoading, isError } = useQuery({
+    queryKey,
+    queryFn: () => {
+      const qs = new URLSearchParams({ sort, limit: '24' });
+      return apiClient.get<{ success: boolean; data: ProductSummary[] }>(`/products?${qs.toString()}`);
+    },
+  });
+
+  const items = data?.data ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">{slug ? slug.replace(/-/g, ' ') : title}</h1>
+          <p className="text-sm text-slate-600">{description}</p>
+        </div>
+        <select
+          aria-label="Sort products"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+          className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700"
+        >
+          <option value="newest">Newest</option>
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+        </select>
+      </div>
+
+      {isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-64 w-full" />)}
+        </div>
+      ) : isError ? (
+        <Card className="p-4 text-sm text-rose-700">Unable to load products right now.</Card>
+      ) : items.length > 0 ? (
+        <ProductGrid items={items} />
+      ) : (
+        <EmptyState
+          title="No products available yet"
+          description="Approved products from independent sellers will appear here automatically."
+        />
+      )}
+    </div>
+  );
+}
+
+export function CategoriesPage() {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['buyer', 'categories'],
+    queryFn: () => apiClient.get<{ success: boolean; data: CategoryRecord[] }>('/categories'),
+  });
+  const items = data?.data ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Categories</h1>
+        <p className="text-sm text-slate-600">Explore products organized by category on Sk infinity.</p>
+      </div>
+      {isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)}
+        </div>
+      ) : isError ? (
+        <Card className="p-4 text-sm text-rose-700">Unable to load categories right now.</Card>
+      ) : items.length > 0 ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((cat) => (
+            <Link key={cat.id} to={`/category/${cat.slug}`}>
+              <Card className="h-full transition-shadow hover:shadow-md">
+                <h2 className="text-base font-semibold text-slate-900">{cat.name}</h2>
+                {cat.description ? <p className="mt-1 text-sm text-slate-600">{cat.description}</p> : null}
+              </Card>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          title="No categories available yet"
+          description="Categories added by the marketplace team will appear here soon."
+        />
+      )}
+    </div>
+  );
+}
+
+export function BrandsPage() {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['buyer', 'brands'],
+    queryFn: () => apiClient.get<{ success: boolean; data: BrandRecord[] }>('/brands'),
+  });
+  const items = data?.data ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Brands</h1>
+        <p className="text-sm text-slate-600">Discover verified brands available on Sk infinity.</p>
+      </div>
+      {isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)}
+        </div>
+      ) : isError ? (
+        <Card className="p-4 text-sm text-rose-700">Unable to load brands right now.</Card>
+      ) : items.length > 0 ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((brand) => (
+            <Link key={brand.id} to={`/brand/${brand.slug}`}>
+              <Card className="h-full transition-shadow hover:shadow-md">
+                <h2 className="text-base font-semibold text-slate-900">{brand.name}</h2>
+                {brand.description ? <p className="mt-1 text-sm text-slate-600">{brand.description}</p> : null}
+              </Card>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          title="No brands available yet"
+          description="Approved brands will appear here once added to the catalogue."
+        />
+      )}
+    </div>
+  );
+}
 
 export function SearchPage() {
   const [params] = useSearchParams();
   const query = params.get('q') ?? '';
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['buyer', 'search', query],
+    queryFn: () => apiClient.get<{ success: boolean; data: ProductSummary[] }>(`/search?q=${encodeURIComponent(query)}`),
+  });
+  const items = data?.data ?? [];
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
-          {query ? `Search results for "${query}"` : 'Search Products'}
+          {query ? `Results for "${query}"` : 'Search Products'}
         </h1>
-        <p className="text-sm text-slate-600">
-          Powered by MongoDB indexed search via <code>GET /api/v1/search</code>.
-        </p>
+        <p className="text-sm text-slate-600">Browse matching approved products across Sk infinity.</p>
       </div>
-      <EmptyState
-        title={query ? 'No matching approved products yet' : 'Enter a search term above'}
-        description="Once MongoDB Atlas is connected and approved products are listed, live search results will appear here."
-      />
+      {isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-64 w-full" />)}
+        </div>
+      ) : isError ? (
+        <Card className="p-4 text-sm text-rose-700">Search is temporarily unavailable. Please try again.</Card>
+      ) : items.length > 0 ? (
+        <ProductGrid items={items} />
+      ) : (
+        <EmptyState
+          title={query ? 'No matching products found' : 'Try searching for a product or brand'}
+          description="Use the search bar above to explore available products."
+        />
+      )}
+    </div>
+  );
+}
+
+export function WishlistPage() {
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const queryClient = useQueryClient();
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['buyer', 'wishlist'],
+    enabled: Boolean(accessToken),
+    queryFn: () => apiClient.get<{ success: boolean; data: Array<{ id: string; product?: ProductSummary; productId?: string }> }>('/wishlist', accessToken ?? undefined),
+  });
+  const removeMutation = useMutation({
+    mutationFn: (id: string) => apiClient.delete(`/wishlist/items/${id}`, accessToken ?? undefined),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['buyer', 'wishlist'] }),
+  });
+
+  const items = data?.data ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Wishlist</h1>
+        <p className="text-sm text-slate-600">Your saved items on Sk infinity.</p>
+      </div>
+      {isLoading ? (
+        <Skeleton className="h-32 w-full" />
+      ) : isError ? (
+        <Card className="p-4 text-sm text-rose-700">Unable to load your wishlist right now.</Card>
+      ) : items.length > 0 ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((item) => (
+            <Card key={item.id} className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-semibold text-slate-900">{item.product?.name ?? 'Saved product'}</p>
+                {item.product?.slug ? (
+                  <Link to={`/product/${item.product.slug}`} className="text-xs text-indigo-600 hover:underline">
+                    View product
+                  </Link>
+                ) : null}
+              </div>
+              <Button variant="outline" size="sm" onClick={() => removeMutation.mutate(item.id)}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          title="Your wishlist is empty"
+          description="Save products you love to revisit them anytime."
+          action={<Link to="/products"><Button>Browse Products</Button></Link>}
+        />
+      )}
     </div>
   );
 }
@@ -43,25 +313,107 @@ export function CatalogueSectionPage({
           <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
           <p className="text-sm text-slate-600">{description}</p>
         </div>
-        {badge ? <Badge tone="warning">{badge}</Badge> : null}
+        {badge ? <Badge tone="info">{badge}</Badge> : null}
       </div>
       <EmptyState title={emptyTitle} description={emptyDescription} />
     </div>
   );
 }
 
+interface ProductDetailResponse {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  imageAssetIds?: string[];
+  offers?: Array<{
+    listingId: string;
+    sellerName: string;
+    sellingPricePaise: number;
+    mrpPaise: number;
+    availableQuantity: number;
+  }>;
+}
+
 export function ProductDetailPage() {
+  const { slug } = useParams();
+  const accessToken = useAuthStore((s) => s.accessToken);
   const [pinCode, setPinCode] = useState('');
   const [pinStatus, setPinStatus] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [selectedListingId, setSelectedListingId] = useState<string>('');
 
-  const checkPin = (e: React.FormEvent) => {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['buyer', 'product', slug],
+    enabled: Boolean(slug),
+    queryFn: () => apiClient.get<{ success: boolean; data: ProductDetailResponse }>(`/products/slug/${slug}`),
+  });
+
+  const product = data?.data;
+  const offers = product?.offers ?? [];
+  const activeOffer = offers.find((o) => o.listingId === selectedListingId) ?? offers[0];
+
+  const checkPin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!/^[1-9][0-9]{5}$/.test(pinCode.trim())) {
       setPinStatus('Enter a valid 6-digit Indian PIN code.');
       return;
     }
-    setPinStatus('Delivery availability will be verified against seller serviceability once MongoDB is connected.');
+    if (!activeOffer) {
+      setPinStatus('No active seller offer available to check delivery.');
+      return;
+    }
+    try {
+      const res = await apiClient.get<{ success: boolean; data: { serviceable: boolean; estimatedDays?: number; shippingChargePaise?: number } }>(
+        `/listings/${activeOffer.listingId}/serviceability?pincode=${encodeURIComponent(pinCode.trim())}`,
+      );
+      setPinStatus(
+        res.data.serviceable
+          ? `Deliverable in ~${res.data.estimatedDays ?? 5} days${typeof res.data.shippingChargePaise === 'number' ? ` (${formatPaiseToInr(res.data.shippingChargePaise)} shipping)` : ''}.`
+          : 'This seller does not currently deliver to this PIN code.',
+      );
+    } catch {
+      setPinStatus('Unable to check delivery right now.');
+    }
   };
+
+  const addToCart = async () => {
+    if (!accessToken) {
+      setActionMsg('Please sign in first to add items to your cart.');
+      return;
+    }
+    if (!activeOffer) return;
+    try {
+      await apiClient.post('/cart/items', { listingId: activeOffer.listingId, quantity: 1 }, accessToken);
+      setActionMsg('Added to your cart.');
+    } catch {
+      setActionMsg('Could not add item to cart. Please try again.');
+    }
+  };
+
+  const addToWishlist = async () => {
+    if (!accessToken || !product) {
+      setActionMsg('Please sign in first to save items to your wishlist.');
+      return;
+    }
+    try {
+      await apiClient.post('/wishlist/items', { productId: product.id, listingId: activeOffer?.listingId }, accessToken);
+      setActionMsg('Saved to your wishlist.');
+    } catch {
+      setActionMsg('Could not update wishlist.');
+    }
+  };
+
+  if (isLoading) return <Skeleton className="h-96 w-full" />;
+  if (isError || !product) {
+    return (
+      <EmptyState
+        title="Product unavailable"
+        description="This product could not be found or is no longer available."
+        action={<Link to="/products"><Button variant="outline">Browse Products</Button></Link>}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -69,15 +421,47 @@ export function ProductDetailPage() {
         ← Back to products
       </Link>
       <Card className="grid gap-6 md:grid-cols-2">
-        <div className="flex aspect-square items-center justify-center rounded-xl bg-slate-100 text-sm text-slate-400">
-          Product image gallery (GridFS)
+        <div className="flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-slate-100">
+          {product.imageAssetIds?.[0] ? (
+            <img
+              src={`${appConfig.apiBaseUrl}/files/public/${product.imageAssetIds[0]}`}
+              alt={product.name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <Package className="h-16 w-16 text-slate-300" />
+          )}
         </div>
         <div className="space-y-4">
-          <Badge tone="info">Multi-Seller Ready</Badge>
-          <h1 className="text-2xl font-bold text-slate-900">Product Details</h1>
-          <p className="text-sm text-slate-600">
-            Displays approved product details, variant selector, eligible seller offers, and genuine reviews from MongoDB.
-          </p>
+          <h1 className="text-2xl font-bold text-slate-900">{product.name}</h1>
+          {product.description ? <p className="text-sm text-slate-600">{product.description}</p> : null}
+
+          {offers.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Select Seller Offer</p>
+              {offers.map((offer) => (
+                <button
+                  key={offer.listingId}
+                  type="button"
+                  onClick={() => setSelectedListingId(offer.listingId)}
+                  className={`flex w-full items-center justify-between rounded-lg border p-3 text-left text-sm ${
+                    activeOffer?.listingId === offer.listingId
+                      ? 'border-indigo-600 bg-indigo-50'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>
+                    <span className="font-semibold text-slate-900">{offer.sellerName}</span>
+                    <span className="ml-2 text-xs text-slate-500">({offer.availableQuantity} in stock)</span>
+                  </span>
+                  <span className="font-bold text-slate-900">{formatPaiseToInr(offer.sellingPricePaise)}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Badge tone="warning">Currently out of stock</Badge>
+          )}
+
           <form onSubmit={checkPin} className="flex gap-2">
             <Input
               placeholder="Enter 6-digit PIN code"
@@ -88,9 +472,17 @@ export function ProductDetailPage() {
             <Button type="submit" variant="outline">Check</Button>
           </form>
           {pinStatus ? <p className="text-xs text-slate-600">{pinStatus}</p> : null}
-          <div className="flex gap-3 pt-2">
-            <Link to="/cart"><Button>Go to Cart</Button></Link>
-            <Button variant="outline" disabled>Save to Wishlist</Button>
+          {actionMsg ? <p className="text-xs font-medium text-indigo-700">{actionMsg}</p> : null}
+
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Button onClick={addToCart} disabled={!activeOffer || activeOffer.availableQuantity < 1}>
+              <ShoppingCart className="h-4 w-4" />
+              <span>Add to Cart</span>
+            </Button>
+            <Button variant="outline" onClick={addToWishlist}>
+              <Heart className="h-4 w-4" />
+              <span>Save to Wishlist</span>
+            </Button>
           </div>
         </div>
       </Card>
@@ -101,12 +493,9 @@ export function ProductDetailPage() {
 export function InfoPolicyPage({ title, summary }: { title: string; summary: string }) {
   return (
     <Card className="mx-auto max-w-3xl space-y-3">
-      <Badge tone="warning">Draft — Owner Review Required Before Launch</Badge>
+      <Badge tone="info">Policy Draft</Badge>
       <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
       <p className="text-sm leading-relaxed text-slate-600">{summary}</p>
-      <p className="text-xs text-slate-500">
-        No legal registration numbers, business addresses, or statutory guarantees are invented here. Review and finalize before commercial launch.
-      </p>
     </Card>
   );
 }

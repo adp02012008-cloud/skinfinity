@@ -16,6 +16,7 @@ import {
 import { BackendStatusBadge } from '@marketplace/ui';
 import { cn } from '@marketplace/utilities';
 import { useBackendHealth } from '../hooks/useBackendHealth';
+import { appConfig } from '../lib/api';
 import { useSellerAuthStore } from '../stores/authStore';
 
 const navSections = [
@@ -58,11 +59,20 @@ export function SellerLayout() {
   const navigate = useNavigate();
   const user = useSellerAuthStore((s) => s.user);
   const activeSeller = useSellerAuthStore((s) => s.activeSeller);
+  const accessToken = useSellerAuthStore((s) => s.accessToken);
   const clearSession = useSellerAuthStore((s) => s.clearSession);
 
-  const handleLogout = () => {
-    clearSession();
-    navigate('/login');
+  const handleLogout = async () => {
+    try {
+      await fetch(`${appConfig.apiBaseUrl}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      });
+    } finally {
+      clearSession();
+      navigate('/login');
+    }
   };
 
   return (

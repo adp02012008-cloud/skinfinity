@@ -2,15 +2,24 @@ import { RouteErrorBoundary } from '@marketplace/ui';
 import { lazy } from 'react';
 import { createBrowserRouter } from 'react-router-dom';
 import { BuyerLayout } from '../layouts/BuyerLayout';
-import { HomePage, PlaceholderPage } from '../pages/Pages';
+import { HomePage } from '../pages/Pages';
 import { LazyPage, ProtectedBuyerRoute } from './RouteGuards';
 
 const BuyerLoginPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.BuyerLoginPage })));
 const BuyerRegisterPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.BuyerRegisterPage })));
+const BuyerAccountHomePage = lazy(() => import('../pages/AccountPages').then((m) => ({ default: m.BuyerAccountHomePage })));
+const BuyerProfilePage = lazy(() => import('../pages/AccountPages').then((m) => ({ default: m.BuyerProfilePage })));
+const BuyerAddressesPage = lazy(() => import('../pages/AccountPages').then((m) => ({ default: m.BuyerAddressesPage })));
+const BuyerSecurityPage = lazy(() => import('../pages/AccountPages').then((m) => ({ default: m.BuyerSecurityPage })));
+const BuyerSessionsPage = lazy(() => import('../pages/AccountPages').then((m) => ({ default: m.BuyerSessionsPage })));
+const BrandsPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.BrandsPage })));
 const CatalogueSectionPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.CatalogueSectionPage })));
+const CategoriesPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.CategoriesPage })));
 const InfoPolicyPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.InfoPolicyPage })));
 const ProductDetailPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.ProductDetailPage })));
+const ProductsPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.ProductsPage })));
 const SearchPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.SearchPage })));
+const WishlistPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.WishlistPage })));
 const BuyerOrderDetailPage = lazy(() => import('../pages/CommercePages').then((m) => ({ default: m.BuyerOrderDetailPage })));
 const BuyerOrdersPage = lazy(() => import('../pages/CommercePages').then((m) => ({ default: m.BuyerOrdersPage })));
 const CartPage = lazy(() => import('../pages/CommercePages').then((m) => ({ default: m.CartPage })));
@@ -29,15 +38,15 @@ export const router = createBrowserRouter([
     element: <RouteErrorBoundary><BuyerLayout /></RouteErrorBoundary>,
     children: [
       { index: true, element: <HomePage /> },
-      { path: 'products', element: <LazyPage><CatalogueSectionPage title="All Products" description="Approved products from eligible sellers on Sk infinity." emptyTitle="No approved products yet" emptyDescription="Connect MongoDB Atlas and approve seller products in Admin Portal to see live listings." /></LazyPage> },
+      { path: 'products', element: <LazyPage><ProductsPage /></LazyPage> },
       { path: 'product/:slug', element: <LazyPage><ProductDetailPage /></LazyPage> },
-      { path: 'categories', element: <LazyPage><CatalogueSectionPage title="Categories" description="Browse products by administrator-managed categories." emptyTitle="No categories loaded" emptyDescription="Powered by GET /api/v1/categories." /></LazyPage> },
-      { path: 'category/:slug', element: <LazyPage><CatalogueSectionPage title="Category" description="Products in this category." emptyTitle="No products in this category yet" emptyDescription="Approved products will appear here automatically." /></LazyPage> },
-      { path: 'brands', element: <LazyPage><CatalogueSectionPage title="Brands" description="Explore verified brands available on Sk infinity." emptyTitle="No brands loaded" emptyDescription="Powered by GET /api/v1/brands." /></LazyPage> },
-      { path: 'brand/:slug', element: <LazyPage><CatalogueSectionPage title="Brand" description="Eligible products from this brand." emptyTitle="No products for this brand yet" emptyDescription="Approved products will appear here automatically." /></LazyPage> },
+      { path: 'categories', element: <LazyPage><CategoriesPage /></LazyPage> },
+      { path: 'category/:slug', element: <LazyPage><ProductsPage title="Category" description="Products in this category." /></LazyPage> },
+      { path: 'brands', element: <LazyPage><BrandsPage /></LazyPage> },
+      { path: 'brand/:slug', element: <LazyPage><ProductsPage title="Brand" description="Eligible products from this brand." /></LazyPage> },
       { path: 'search', element: <LazyPage><SearchPage /></LazyPage> },
-      { path: 'offers', element: <LazyPage><CatalogueSectionPage title="Offers & Promotions" description="Active administrator-configured deals and promotions." emptyTitle="No active promotions" emptyDescription="No fake discounts or countdown timers are displayed." /></LazyPage> },
-      { path: 'store/:sellerSlug', element: <LazyPage><CatalogueSectionPage title="Seller Storefront" description="Public approved seller storefront." emptyTitle="Storefront unavailable" emptyDescription="Powered by GET /api/v1/sellers/:slug." /></LazyPage> },
+      { path: 'offers', element: <LazyPage><CatalogueSectionPage title="Offers & Promotions" description="Active deals and promotions across Sk infinity." emptyTitle="No active promotions right now" emptyDescription="Check back soon for new offers." /></LazyPage> },
+      { path: 'store/:sellerSlug', element: <LazyPage><ProductsPage title="Seller Storefront" description="Approved products from this seller." /></LazyPage> },
       { path: 'cart', element: <LazyPage><CartPage /></LazyPage> },
       { path: 'checkout', element: <ProtectedBuyerRoute><CheckoutPage /></ProtectedBuyerRoute> },
       { path: 'checkout/address', element: <ProtectedBuyerRoute><CheckoutPage /></ProtectedBuyerRoute> },
@@ -52,16 +61,16 @@ export const router = createBrowserRouter([
       { path: 'account/support', element: <ProtectedBuyerRoute><BuyerSupportPage /></ProtectedBuyerRoute> },
       { path: 'login', element: <LazyPage><BuyerLoginPage /></LazyPage> },
       { path: 'register', element: <LazyPage><BuyerRegisterPage /></LazyPage> },
-      { path: 'wishlist', element: <ProtectedBuyerRoute><CatalogueSectionPage title="Wishlist" description="Your saved products stored in MongoDB." emptyTitle="Your wishlist is empty" emptyDescription="Powered by GET/POST/DELETE /api/v1/wishlist." /></ProtectedBuyerRoute> },
-      { path: 'account', element: <ProtectedBuyerRoute><PlaceholderPage title="My Account" description="Manage your profile, addresses, security, sessions, and future orders." /></ProtectedBuyerRoute> },
-      { path: 'account/profile', element: <ProtectedBuyerRoute><PlaceholderPage title="Profile" description="Manage your Sk infinity buyer profile and profile image." /></ProtectedBuyerRoute> },
-      { path: 'account/addresses', element: <ProtectedBuyerRoute><PlaceholderPage title="Saved Addresses" description="Manage your delivery addresses." /></ProtectedBuyerRoute> },
-      { path: 'account/security', element: <ProtectedBuyerRoute><PlaceholderPage title="Security" description="Change password and request account deletion." /></ProtectedBuyerRoute> },
-      { path: 'account/sessions', element: <ProtectedBuyerRoute><PlaceholderPage title="Active Sessions" description="View and revoke active login sessions." /></ProtectedBuyerRoute> },
+      { path: 'wishlist', element: <ProtectedBuyerRoute><WishlistPage /></ProtectedBuyerRoute> },
+      { path: 'account', element: <ProtectedBuyerRoute><BuyerAccountHomePage /></ProtectedBuyerRoute> },
+      { path: 'account/profile', element: <ProtectedBuyerRoute><BuyerProfilePage /></ProtectedBuyerRoute> },
+      { path: 'account/addresses', element: <ProtectedBuyerRoute><BuyerAddressesPage /></ProtectedBuyerRoute> },
+      { path: 'account/security', element: <ProtectedBuyerRoute><BuyerSecurityPage /></ProtectedBuyerRoute> },
+      { path: 'account/sessions', element: <ProtectedBuyerRoute><BuyerSessionsPage /></ProtectedBuyerRoute> },
       { path: 'notifications', element: <ProtectedBuyerRoute><BuyerNotificationsPage /></ProtectedBuyerRoute> },
       { path: 'account/notifications', element: <ProtectedBuyerRoute><BuyerNotificationsPage /></ProtectedBuyerRoute> },
       { path: 'about', element: <LazyPage><InfoPolicyPage title="About Sk infinity" summary="Sk infinity is a multi-vendor e-commerce marketplace connecting independent sellers with customers across India." /></LazyPage> },
-      { path: 'contact', element: <LazyPage><InfoPolicyPage title="Contact Us" summary="Official customer support contact details will be added by the marketplace owner prior to launch." /></LazyPage> },
+      { path: 'contact', element: <LazyPage><InfoPolicyPage title="Contact Us" summary="Official customer support contact details will be added prior to commercial launch." /></LazyPage> },
       { path: 'help', element: <LazyPage><InfoPolicyPage title="Help Centre" summary="Guidance on browsing products, managing your account, and seller-managed delivery." /></LazyPage> },
       { path: 'faq', element: <LazyPage><InfoPolicyPage title="Frequently Asked Questions" summary="Common questions regarding accounts, wishlist, orders, and returns." /></LazyPage> },
       { path: 'privacy-policy', element: <LazyPage><InfoPolicyPage title="Privacy Policy" summary="Draft privacy policy outline covering account data, addresses, and uploaded files." /></LazyPage> },

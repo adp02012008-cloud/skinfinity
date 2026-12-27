@@ -27,7 +27,7 @@ export function BuyerLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 pb-16 md:pb-0">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
+      <header className="safe-top sticky top-0 z-20 border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link to="/" className="flex items-center gap-2 text-slate-900">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white">
@@ -89,7 +89,7 @@ export function BuyerLayout() {
         <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-4 sm:px-6">
           <div>
             <p className="font-bold text-slate-900">{appConfig.appName}</p>
-            <p className="mt-1 text-xs text-slate-500">Multi-vendor marketplace foundation.</p>
+            <p className="mt-1 text-xs text-slate-500">Multi-vendor e-commerce marketplace across India.</p>
           </div>
           <div className="space-y-1.5 text-xs">
             <p className="font-semibold text-slate-900">Marketplace</p>
@@ -118,7 +118,7 @@ export function BuyerLayout() {
 
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white py-2 md:hidden"
+        className="safe-bottom fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white py-2 md:hidden"
       >
         {[
           { to: '/', label: 'Home', icon: Home },

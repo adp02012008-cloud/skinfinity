@@ -6,6 +6,7 @@ import { Badge, Button, Card, ErrorMessage, Input } from '@marketplace/ui';
 import { loginSchema, type LoginInput } from '@marketplace/validation';
 import type { ApiSuccessResponse, AuthSessionResponse } from '@marketplace/shared-types';
 import { apiClient } from '../lib/api';
+import { authTransportHeaders, markWebSessionHint, saveNativeRefreshToken } from '../lib/secureAuth';
 import { useSellerAuthStore } from '../stores/authStore';
 
 export function SellerLoginPage() {
@@ -22,10 +23,16 @@ export function SellerLoginPage() {
   const onSubmit = async (values: LoginInput) => {
     setApiError(null);
     try {
-      const res = await apiClient.request<ApiSuccessResponse<AuthSessionResponse>>('/seller/auth/login', {
+      const res = await apiClient.request<ApiSuccessResponse<AuthSessionResponse & { refreshToken?: string }>>('/seller/auth/login', {
         method: 'POST',
+        headers: authTransportHeaders(),
         body: JSON.stringify(values),
       });
+      if (res.data.refreshToken) {
+        await saveNativeRefreshToken(res.data.refreshToken);
+      } else {
+        markWebSessionHint();
+      }
       setSession(res.data.user, res.data.accessToken);
       navigate('/verification-pending');
     } catch (error) {

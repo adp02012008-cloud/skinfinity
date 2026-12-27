@@ -290,6 +290,24 @@
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
 
 
+## Phase 19.3 — Secure Native Android Keystore Authentication & Session Recovery (Completed)
+
+- **Root causes identified**:
+  1. **Buyer Android session loss on restart**: Android WebView blocks/purges cross-site `HttpOnly; SameSite=None; Secure` cookies from `https://localhost` → `https://skinfinity-api-staging.onrender.com` by default.
+  2. **Seller startup `401` console error**: `App.tsx` called `POST /api/v1/auth/refresh` unconditionally on mount even with no active session cookie.
+- **Secure native authentication implemented (₹0, zero external plugins)**:
+  - **Android Keystore (`AES/GCM/NoPadding`, 256-bit key)**: Added isolated `SecureStoragePlugin.java` in `apps/buyer/android/app/src/main/java/in/skinfinity/buyer/` and `apps/seller/android/app/src/main/java/in/skinfinity/seller/`, registered in each `MainActivity.java`. Separate `KEY_ALIAS` and `MODE_PRIVATE` `SharedPreferences` per app; stores **only** Base64 `iv:ciphertext` (zero plaintext tokens anywhere).
+  - **Backend (`apps/api/src/modules/auth/auth.controller.ts`)**: Added `X-Auth-Transport: native-keystore` support for `BUYER` and `SELLER` **only** (`ADMIN` stays strictly web-only HttpOnly MFA cookie). Preserves SHA-256 hashed rotating refresh tokens, reuse detection, and server-side revocation.
+  - **Frontend (`apps/{buyer,seller}/src/lib/secureAuth.ts`)**: Single-flight `refreshInFlight` mutex prevents concurrent rotation races; short-lived access token stays strictly in memory; non-sensitive boolean hint (`sk_{portal}_has_session`) suppresses spurious unauthenticated startup `401` errors on web.
+- **Verification**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)**
+  - `pnpm test`: **14/14** (`76/76` API, `3/3` utilities)
+  - Both Android APKs rebuilt and reinstalled onto `RZCY603ZCGN`.
+- **Note**: Render must redeploy the updated backend commit before testing `X-Auth-Transport: native-keystore` end-to-end on the physical phone.
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+
 
 
 

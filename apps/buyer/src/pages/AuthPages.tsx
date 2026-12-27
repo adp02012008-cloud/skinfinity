@@ -7,6 +7,7 @@ import { Button, Card, ErrorMessage, Input } from '@marketplace/ui';
 import { loginSchema, registerSchema, type LoginInput, type RegisterInput } from '@marketplace/validation';
 import type { ApiSuccessResponse, AuthSessionResponse } from '@marketplace/shared-types';
 import { apiClient } from '../lib/api';
+import { authTransportHeaders, markWebSessionHint, saveNativeRefreshToken } from '../lib/secureAuth';
 import { useAuthStore } from '../stores/authStore';
 
 export function BuyerLoginPage() {
@@ -24,10 +25,16 @@ export function BuyerLoginPage() {
   const onSubmit = async (values: LoginInput) => {
     setApiError(null);
     try {
-      const res = await apiClient.request<ApiSuccessResponse<AuthSessionResponse>>('/auth/login', {
+      const res = await apiClient.request<ApiSuccessResponse<AuthSessionResponse & { refreshToken?: string }>>('/auth/login', {
         method: 'POST',
+        headers: authTransportHeaders(),
         body: JSON.stringify(values),
       });
+      if (res.data.refreshToken) {
+        await saveNativeRefreshToken(res.data.refreshToken);
+      } else {
+        markWebSessionHint();
+      }
       setSession(res.data.user, res.data.accessToken);
       navigate('/account');
     } catch (error) {
@@ -91,8 +98,9 @@ export function BuyerRegisterPage() {
   const onSubmit = async (values: RegisterInput) => {
     setApiError(null);
     try {
-      const res = await apiClient.request<ApiSuccessResponse<AuthSessionResponse>>('/auth/register', {
+      const res = await apiClient.request<ApiSuccessResponse<AuthSessionResponse & { refreshToken?: string }>>('/auth/register', {
         method: 'POST',
+        headers: authTransportHeaders(),
         body: JSON.stringify({
           fullName: values.fullName,
           email: values.email,
@@ -101,6 +109,11 @@ export function BuyerRegisterPage() {
           acceptTerms: values.acceptTerms,
         }),
       });
+      if (res.data.refreshToken) {
+        await saveNativeRefreshToken(res.data.refreshToken);
+      } else {
+        markWebSessionHint();
+      }
       setSession(res.data.user, res.data.accessToken);
       navigate('/account');
     } catch (error) {

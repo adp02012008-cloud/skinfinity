@@ -17,6 +17,7 @@ import { BackendStatusBadge } from '@marketplace/ui';
 import { cn } from '@marketplace/utilities';
 import { useBackendHealth } from '../hooks/useBackendHealth';
 import { appConfig } from '../lib/api';
+import { clearStoredAuth } from '../lib/secureAuth';
 import { useSellerAuthStore } from '../stores/authStore';
 
 const navSections = [
@@ -70,6 +71,7 @@ export function SellerLayout() {
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       });
     } finally {
+      await clearStoredAuth();
       clearSession();
       navigate('/login');
     }

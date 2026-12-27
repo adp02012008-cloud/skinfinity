@@ -68,6 +68,16 @@ function parsePortalHeader(raw: string | string[] | undefined): PortalContext {
   return 'BUYER';
 }
 
+function isNativeKeystoreTransport(req: Request, portal: PortalContext): boolean {
+  if (portal === 'ADMIN') {
+    // Admin stays strictly web-only HttpOnly cookie + MFA.
+    return false;
+  }
+  const raw = req.headers['x-auth-transport'];
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.toLowerCase();
+  return value === 'native-keystore';
+}
+
 @ApiTags('Authentication')
 @Controller()
 export class AuthController {
@@ -77,10 +87,13 @@ export class AuthController {
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post('auth/register')
   @ApiOperation({ summary: 'Register a new buyer account' })
-  async register(@Body() dto: RegisterDto, @Req() req: RequestWithId, @Res({ passthrough: true }) res: Response) {
+  async register(@Body() dto: RegisterDto, @Req() req: RequestWithId & Request, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.registerBuyer(dto, req.headers['user-agent'], req.requestId);
     setRefreshCookie(res, 'BUYER', result.rawRefreshToken);
-    return { success: true, data: result.response };
+    const data = isNativeKeystoreTransport(req, 'BUYER')
+      ? { ...result.response, refreshToken: result.rawRefreshToken }
+      : result.response;
+    return { success: true, data };
   }
 
   @Public()
@@ -88,10 +101,13 @@ export class AuthController {
   @Post('auth/login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Sign in (buyer portal)' })
-  async login(@Body() dto: LoginDto, @Req() req: RequestWithId, @Res({ passthrough: true }) res: Response) {
+  async login(@Body() dto: LoginDto, @Req() req: RequestWithId & Request, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.login(dto, 'BUYER', req.headers['user-agent'], req.requestId);
     setRefreshCookie(res, 'BUYER', result.rawRefreshToken);
-    return { success: true, data: result.response };
+    const data = isNativeKeystoreTransport(req, 'BUYER')
+      ? { ...result.response, refreshToken: result.rawRefreshToken }
+      : result.response;
+    return { success: true, data };
   }
 
   @Public()
@@ -100,12 +116,16 @@ export class AuthController {
   @ApiOperation({ summary: 'Register a new seller store (pending admin approval)' })
   async registerSeller(
     @Body() dto: SellerRegisterDto,
-    @Req() req: RequestWithId,
+    @Req() req: RequestWithId & Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.registerSeller(dto, undefined, req.headers['user-agent'], req.requestId);
     setRefreshCookie(res, 'SELLER', result.rawRefreshToken);
-    return { success: true, data: { ...result.response, seller: result.seller } };
+    const base = { ...result.response, seller: result.seller };
+    const data = isNativeKeystoreTransport(req, 'SELLER')
+      ? { ...base, refreshToken: result.rawRefreshToken }
+      : base;
+    return { success: true, data };
   }
 
   @Public()
@@ -113,10 +133,13 @@ export class AuthController {
   @Post('seller/auth/login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Sign in (seller portal)' })
-  async sellerLogin(@Body() dto: LoginDto, @Req() req: RequestWithId, @Res({ passthrough: true }) res: Response) {
+  async sellerLogin(@Body() dto: LoginDto, @Req() req: RequestWithId & Request, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.login(dto, 'SELLER', req.headers['user-agent'], req.requestId);
     setRefreshCookie(res, 'SELLER', result.rawRefreshToken);
-    return { success: true, data: result.response };
+    const data = isNativeKeystoreTransport(req, 'SELLER')
+      ? { ...result.response, refreshToken: result.rawRefreshToken }
+      : result.response;
+    return { success: true, data };
   }
 
   @Public()
@@ -176,11 +199,18 @@ export class AuthController {
   @ApiOperation({ summary: 'Rotate refresh token and issue new access token' })
   async refresh(@Req() req: RequestWithId & Request, @Res({ passthrough: true }) res: Response) {
     const portal = parsePortalHeader(req.headers['x-portal-context']);
+    const nativeMode = isNativeKeystoreTransport(req, portal);
     const cookies = (req as Request & { cookies?: Record<string, string> }).cookies;
-    const cookieToken = cookies?.[getRefreshCookieName(portal)];
-    const result = await this.authService.rotateRefreshToken(cookieToken, req.headers['user-agent'], req.requestId);
+    const bodyToken =
+      nativeMode && typeof req.body?.refreshToken === 'string' ? req.body.refreshToken.trim() : undefined;
+    const rawToken = bodyToken || cookies?.[getRefreshCookieName(portal)];
+    const result = await this.authService.rotateRefreshToken(rawToken, req.headers['user-agent'], req.requestId);
     setRefreshCookie(res, result.response.portalContext, result.rawRefreshToken);
-    return { success: true, data: result.response };
+    const data =
+      nativeMode && result.response.portalContext !== 'ADMIN'
+        ? { ...result.response, refreshToken: result.rawRefreshToken }
+        : result.response;
+    return { success: true, data };
   }
 
   @ApiBearerAuth()

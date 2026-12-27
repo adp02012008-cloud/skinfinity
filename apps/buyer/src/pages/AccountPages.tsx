@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Input } from '@marketplace/ui';
 import { Bell, HelpCircle, LogOut, MapPin, Package, RotateCcw, Shield, Trash2, User } from 'lucide-react';
 import { apiClient, appConfig } from '../lib/api';
+import { clearStoredAuth } from '../lib/secureAuth';
 import { useAuthStore } from '../stores/authStore';
 
 interface AddressRecord {
@@ -39,6 +40,7 @@ export function BuyerAccountHomePage() {
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       });
     } finally {
+      await clearStoredAuth();
       clearSession();
       navigate('/login');
     }
@@ -234,6 +236,7 @@ export function BuyerSecurityPage() {
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       });
     } finally {
+      await clearStoredAuth();
       clearSession();
       navigate('/login');
     }

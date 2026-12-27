@@ -15,6 +15,7 @@ import { SellerVerificationDocSchema } from '../sellers/schemas/seller-document.
 import { SellerSchema } from '../sellers/schemas/seller.schema';
 import { SettingSchema } from '../settings/schemas/setting.schema';
 import { FileAssetSchema } from '../storage/schemas/file-asset.schema';
+import { StorageModule } from '../storage/storage.module';
 import { PermissionSchema } from '../users/schemas/permission.schema';
 import { RoleSchema } from '../users/schemas/role.schema';
 import { SessionSchema } from '../users/schemas/session.schema';
@@ -28,6 +29,7 @@ const hasMongoUri = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.t
 @Module({
   imports: [
     AuthModule,
+    StorageModule,
     ...(hasMongoUri
       ? [
           MongooseModule.forFeature([

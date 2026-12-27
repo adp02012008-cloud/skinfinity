@@ -298,13 +298,19 @@ export function AdminSellerDetailPage() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['admin', 'seller-details', id] }),
   });
 
-  const downloadPrivateFile = async (fileAssetId: string, filename: string) => {
-    if (!accessToken) return;
+  const downloadPrivateFile = async (docId: string, filename: string) => {
+    if (!accessToken || !id) return;
+    setFeedback(null);
     try {
-      const res = await fetch(`${appConfig.apiBaseUrl}/files/${fileAssetId}`, {
+      const res = await fetch(`${appConfig.apiBaseUrl}/admin/sellers/${id}/documents/${docId}/download`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      if (!res.ok) throw new Error('Unauthorized or file unavailable');
+      if (!res.ok) {
+        const msg = res.status === 403
+          ? 'Access denied: missing seller.approve permission.'
+          : `Download failed (HTTP ${res.status}).`;
+        throw new Error(msg);
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -312,8 +318,8 @@ export function AdminSellerDetailPage() {
       a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {
-      setFeedback('Could not download private document.');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Could not download private document.');
     }
   };
 
@@ -402,7 +408,7 @@ export function AdminSellerDetailPage() {
                   <Badge tone={d.verificationStatus === 'APPROVED' ? 'success' : d.verificationStatus === 'REJECTED' ? 'danger' : 'warning'}>
                     {d.verificationStatus ?? 'PENDING'}
                   </Badge>
-                  <Button size="sm" variant="outline" onClick={() => downloadPrivateFile(d.fileAssetId, d.originalFilename ?? 'document')}>
+                  <Button size="sm" variant="outline" onClick={() => downloadPrivateFile(d._id, d.originalFilename ?? 'document')}>
                     <Download className="h-3.5 w-3.5" /> Download
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => docAction.mutate({ docId: d._id, op: 'accept' })}>Accept</Button>

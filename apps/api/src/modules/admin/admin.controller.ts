@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { Types } from 'mongoose';
 import { RequirePermissions } from '../../common/decorators/auth-metadata.decorators';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
@@ -72,6 +73,27 @@ export class AdminController {
   @Get('sellers/:id/documents')
   async getSellerDocuments(@Param('id', ParseObjectIdPipe) id: Types.ObjectId) {
     return { success: true, data: await this.service.getSellerDocuments(id) };
+  }
+
+  @RequirePermissions('seller.approve')
+  @Get('sellers/:id/documents/:documentId/download')
+  async downloadSellerDocument(
+    @CurrentUser() actor: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Param('documentId', ParseObjectIdPipe) documentId: Types.ObjectId,
+    @Res() res: Response,
+  ) {
+    const { asset, stream, originalFilename } = await this.service.getSellerDocumentDownload(actor, id, documentId);
+    const safeDownloadName = (originalFilename || asset.storedFilename).replace(/[^a-zA-Z0-9._-]/g, '_');
+    res.setHeader('Content-Type', asset.mimeType);
+    res.setHeader('Content-Length', String(asset.storedSize));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+    stream.on('error', () => {
+      if (!res.headersSent) res.status(404).end();
+    });
+    stream.pipe(res);
   }
 
   @RequirePermissions('seller.approve')

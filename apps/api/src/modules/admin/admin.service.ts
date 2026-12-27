@@ -25,6 +25,7 @@ import type { SellerKycDocument } from '../sellers/schemas/seller-document.schem
 import type { SellerDocument } from '../sellers/schemas/seller.schema';
 import type { SettingDocument } from '../settings/schemas/setting.schema';
 import type { FileAssetDocument } from '../storage/schemas/file-asset.schema';
+import { StorageService } from '../storage/services/storage.service';
 import type { PermissionDocument } from '../users/schemas/permission.schema';
 import type { RoleDocument } from '../users/schemas/role.schema';
 import type { SessionDocument } from '../users/schemas/session.schema';
@@ -66,6 +67,7 @@ export class AdminService {
     @Optional() @InjectModel('FileAsset') private readonly fileAssetModel?: Model<FileAssetDocument>,
     @Optional() @InjectModel('AuditLog') private readonly auditModel?: Model<AuditLogDocument>,
     @Optional() @InjectModel('Notification') private readonly notificationModel?: Model<NotificationDocument>,
+    @Optional() private readonly storageService?: StorageService,
   ) {}
 
   private requireModels() {
@@ -229,6 +231,30 @@ export class AdminService {
   async getSellerDocuments(sellerId: Types.ObjectId) {
     const { docModel } = this.requireModels();
     return docModel.find({ sellerId }).sort({ submittedAt: -1 });
+  }
+
+  async getSellerDocumentDownload(actor: AuthContext, sellerId: Types.ObjectId, documentId: Types.ObjectId) {
+    const { docModel } = this.requireModels();
+    if (!this.storageService) {
+      throw new ServiceUnavailableException({
+        code: ERROR_CODES.STORAGE_UNAVAILABLE,
+        message: 'File storage service is unavailable.',
+      });
+    }
+    const doc = await docModel.findOne({ _id: documentId, sellerId }).lean();
+    if (!doc) {
+      throw new NotFoundException({
+        code: ERROR_CODES.FILE_NOT_FOUND,
+        message: 'Seller verification document not found.',
+      });
+    }
+    const { asset, stream } = await this.storageService.getPrivateStream(doc.fileAssetId as Types.ObjectId, actor);
+    await this.logAudit(actor, 'SELLER_DOCUMENT_DOWNLOADED', 'seller_documents', documentId.toString(), {
+      sellerId: sellerId.toString(),
+      fileAssetId: doc.fileAssetId.toString(),
+      documentType: doc.documentType,
+    });
+    return { asset, stream, originalFilename: doc.originalFilename };
   }
 
   async getSellerDetails(sellerId: Types.ObjectId) {

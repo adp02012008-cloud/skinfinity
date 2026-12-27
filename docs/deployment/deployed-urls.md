@@ -1,29 +1,32 @@
-# Skinfinity Staging Deployment URLs & Status (Phase 18)
+# Skinfinity Staging Deployment URLs (Phase 18 — LIVE)
 
-**No live external URLs are fabricated here.** Deploying to Vercel, Render, and MongoDB Atlas requires the repository owner's private cloud logins/tokens and staging secrets.
+Verified: **2026-12-27** · Total cost: **₹0** (Free tiers — non-commercial staging/testing only)
 
-| Application | Provider | Config File | Status | Assigned HTTPS URL |
+| Application | Provider | Status | Live HTTPS URL | Security Headers Verified |
 |---|---|---|---|---|
-| **Buyer Website (`Sk infinity`)** | Vercel | `apps/buyer/vercel.json` | `CONFIG_READY — PENDING_MANUAL_DEPLOY` | _Not yet deployed_ |
-| **Seller Website (`Skinfinity Seller Centre`)** | Vercel | `apps/seller/vercel.json` | `CONFIG_READY — PENDING_MANUAL_DEPLOY` | _Not yet deployed_ |
-| **Admin Website (`Skinfinity Admin Portal`)** | Vercel | `apps/admin/vercel.json` | `CONFIG_READY — PENDING_MANUAL_DEPLOY` | _Not yet deployed_ |
-| **Shared NestJS API** | Render (Blueprint) | `render.yaml` | `CONFIG_READY — PENDING_MANUAL_DEPLOY` | _Not yet deployed_ |
-| **Database** | MongoDB Atlas M0 | `skinfinity_staging` | `PENDING_MANUAL_USER_CREATION` | _Private URI — never commit_ |
+| **Buyer Website (`Sk infinity`)** | Vercel (Free) | **LIVE (`200 OK`)** | https://skinfinity-buyer.vercel.app | `X-Robots-Tag: noindex, nofollow` |
+| **Seller Website (`Skinfinity Seller Centre`)** | Vercel (Free) | **LIVE (`200 OK`)** | https://skinfinity-seller.vercel.app | `X-Robots-Tag: noindex, nofollow`, `Cache-Control: private, no-store` |
+| **Admin Website (`Skinfinity Admin Portal`)** | Vercel (Free) | **LIVE (`200 OK`)** | https://skinfinity-admin.vercel.app | `X-Robots-Tag: noindex, nofollow`, `Cache-Control: private, no-store` |
+| **Shared NestJS API** | Render (Free) | **LIVE (`200 OK`)** | https://skinfinity-api-staging.onrender.com | `NODE_ENV=production`, `PAYMENT_MODE=sandbox`, live payments/simulator OFF |
+| **API Health** | Render (Free) | **LIVE (`status: ok`)** | https://skinfinity-api-staging.onrender.com/api/v1/health | Verified |
+| **API Readiness** | Render + Atlas | **LIVE (`database: connected`)** | https://skinfinity-api-staging.onrender.com/api/v1/health/ready | Connected to `skinfinity_staging` |
 
-## Exact Manual Steps to Go Live on Free Test Tiers (₹0)
+## Hosted Playwright & Accessibility Verification (`tests/hosted/hosted-staging.spec.ts`)
+- **Result:** **3/3 PASSED** (`19.5s`)
+- `HOSTED_BUYER_AXE: []` (**0 violations**)
+- `HOSTED_SELLER_AXE: []` (**0 violations**)
+- `HOSTED_ADMIN_AXE: []` (**0 violations**)
+- Real screenshots saved (gitignored) in `test-results/hosted-screenshots/`.
 
-1. **MongoDB Atlas (`skinfinity_staging`):**
-   - Create a least-privilege database user scoped only to `skinfinity_staging`.
-   - Allow Render's documented outbound IP ranges in Atlas Network Access (avoid `0.0.0.0/0` where possible).
-2. **Render (Backend API):**
-   - Connect `https://github.com/adp02012008-cloud/skinfinity.git` (`main`) as a Blueprint using `render.yaml` (free tier).
-   - Fill private env vars marked `sync: false` (`MONGODB_URI`, 32+ char `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MFA_ENCRYPTION_KEY`).
-   - Confirm `GET https://<render-url>/api/v1/health` returns `200 OK`.
-3. **Vercel (3 Independent Projects from the Same Repo):**
-   - Create 3 projects pointing to `adp02012008-cloud/skinfinity` (`main`) with Root Directories `apps/buyer`, `apps/seller`, and `apps/admin`.
-   - Set public env var `VITE_API_BASE_URL=https://<render-url>/api/v1` in each project.
-   - Verify non-commercial Hobby plan eligibility before deploying.
-4. **Lock CORS:**
-   - Copy the 3 exact Vercel HTTPS URLs into `BUYER_WEB_URL`, `SELLER_WEB_URL`, and `ADMIN_WEB_URL` on Render and redeploy.
-5. **Create Staging Admin Privately:**
-   - Run `pnpm admin:create` against `skinfinity_staging` from your local terminal and enroll TOTP MFA.
+## Final Manual Step to Lock CORS on Render
+Open **Render → `skinfinity-api-staging` → Environment** and set:
+- `BUYER_WEB_URL` = `https://skinfinity-buyer.vercel.app`
+- `SELLER_WEB_URL` = `https://skinfinity-seller.vercel.app`
+- `ADMIN_WEB_URL` = `https://skinfinity-admin.vercel.app`
+
+Then click **Save Changes** (Render will redeploy automatically).
+
+## Free Hosting Limitations
+- Render Free web services spin down after inactivity (50s+ cold starts) and cannot guarantee continuous background job processing for commercial production.
+- Vercel Hobby and MongoDB Atlas M0 are for **non-commercial development/testing**; review terms and upgrade before commercial launch.
+- Do not collect real money, real refunds, real seller payouts, or real seller KYC documents on staging.

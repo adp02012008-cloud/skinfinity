@@ -234,4 +234,20 @@
 - **Honest blocker**: Actual cloud provisioning on Vercel, Render, and MongoDB Atlas (`skinfinity_staging` DB user) requires the owner's private cloud logins/tokens and cannot be executed by this assistant. No external URLs were fabricated.
 
 
+## Phase 18 — LIVE STAGING DEPLOYMENT VERIFIED (Completed — Non-Commercial Testing)
+
+- **All 4 applications LIVE on HTTPS (₹0 spend)**:
+  - Buyer (`Sk infinity`): `https://skinfinity-buyer.vercel.app` (`200 OK`, `X-Robots-Tag: noindex, nofollow`)
+  - Seller (`Skinfinity Seller Centre`): `https://skinfinity-seller.vercel.app` (`200 OK`, `X-Robots-Tag: noindex, nofollow`, `Cache-Control: private, no-store`)
+  - Admin (`Skinfinity Admin Portal`): `https://skinfinity-admin.vercel.app` (`200 OK`, `X-Robots-Tag: noindex, nofollow`, `Cache-Control: private, no-store`)
+  - Backend API (`Render Free`): `https://skinfinity-api-staging.onrender.com`
+    - `/api/v1/health`: `{"status":"ok","service":"skinfinity-api"}`
+    - `/api/v1/health/ready`: `{"status":"ok","service":"skinfinity-api","database":"connected"}` (`skinfinity_staging`)
+- **Hosted Playwright + `axe-core` (`tests/hosted/hosted-staging.spec.ts`)**: **3/3 PASSED** (`19.5s`, **0 violations** on all 3 live portals).
+- **Build command fix documented**: `pnpm --filter @marketplace/{buyer,seller,admin}... build` (with `...` so workspace packages build first on Vercel).
+- **Final owner action**: Update `BUYER_WEB_URL`, `SELLER_WEB_URL`, and `ADMIN_WEB_URL` on Render to the 3 exact Vercel URLs to lock CORS, and run `pnpm admin:create` privately against `skinfinity_staging` to enroll MFA.
+- **Readiness**: `PHASE_18_COMPLETE = READY` (non-commercial staging), `READY_FOR_PHASE_19_ANDROID_CONVERSION = READY`, `READY_FOR_COMMERCIAL_LAUNCH = NOT_READY`.
+
+
+
 

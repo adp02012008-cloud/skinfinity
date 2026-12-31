@@ -6,6 +6,7 @@ import { LazyPage, ProtectedAdminRoute } from './RouteGuards';
 
 const AdminLoginPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.AdminLoginPage })));
 const AdminProductsPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminProductsPage })));
+const AdminProductDetailPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminProductDetailPage })));
 const AdminCategoriesPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminCategoriesPage })));
 const AdminBrandsPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminBrandsPage })));
 const AdminListingsPage = lazy(() => import('../pages/CatalogueAdminPages').then((m) => ({ default: m.AdminListingsPage })));
@@ -47,6 +48,7 @@ export const router = createBrowserRouter([
       { path: 'sellers/:id', element: <ProtectedAdminRoute><AdminSellerDetailPage /></ProtectedAdminRoute> },
       { path: 'products', element: <ProtectedAdminRoute><AdminProductsPage /></ProtectedAdminRoute> },
       { path: 'products/pending', element: <ProtectedAdminRoute><AdminProductsPage pendingOnly /></ProtectedAdminRoute> },
+      { path: 'products/:id', element: <ProtectedAdminRoute><AdminProductDetailPage /></ProtectedAdminRoute> },
       { path: 'categories', element: <ProtectedAdminRoute><AdminCategoriesPage /></ProtectedAdminRoute> },
       { path: 'brands', element: <ProtectedAdminRoute><AdminBrandsPage /></ProtectedAdminRoute> },
       { path: 'listings', element: <ProtectedAdminRoute><AdminListingsPage /></ProtectedAdminRoute> },

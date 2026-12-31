@@ -24,6 +24,7 @@ const SellerShipmentsPage = lazy(() => import('../pages/ShipmentsPages').then((m
 const DashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.DashboardPage })));
 const SellerProductsPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerProductsPage })));
 const AddProductPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.AddProductPage })));
+const EditProductPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.EditProductPage })));
 const SellerListingsPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerListingsPage })));
 const SellerInventoryPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerInventoryPage })));
 
@@ -75,6 +76,7 @@ export const router = createBrowserRouter([
       { path: 'dashboard', element: <ProtectedSellerRoute><DashboardPage /></ProtectedSellerRoute> },
       { path: 'products', element: <ProtectedSellerRoute><SellerProductsPage /></ProtectedSellerRoute> },
       { path: 'products/new', element: <ProtectedSellerRoute><AddProductPage /></ProtectedSellerRoute> },
+      { path: 'products/:id/edit', element: <ProtectedSellerRoute><EditProductPage /></ProtectedSellerRoute> },
       { path: 'listings', element: <ProtectedSellerRoute><SellerListingsPage /></ProtectedSellerRoute> },
       { path: 'inventory', element: <ProtectedSellerRoute><SellerInventoryPage /></ProtectedSellerRoute> },
       { path: 'orders', element: <ProtectedSellerRoute><SellerOrdersPage /></ProtectedSellerRoute> },

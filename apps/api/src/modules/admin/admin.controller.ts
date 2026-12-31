@@ -154,6 +154,31 @@ export class AdminController {
     return { success: true, data: res.items, meta: res.meta };
   }
 
+  @RequirePermissions('product.read')
+  @Get('products/:id')
+  async getProductDetails(@Param('id', ParseObjectIdPipe) id: Types.ObjectId) {
+    return { success: true, data: await this.service.getProductDetails(id) };
+  }
+
+  @RequirePermissions('product.read')
+  @Get('products/:id/images/:fileId')
+  async getProductImage(
+    @CurrentUser() actor: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Param('fileId', ParseObjectIdPipe) fileId: Types.ObjectId,
+    @Res() res: Response,
+  ) {
+    const { asset, stream } = await this.service.getProductImageStream(actor, id, fileId);
+    res.setHeader('Content-Type', asset.mimeType);
+    res.setHeader('Content-Length', String(asset.storedSize));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    stream.on('error', () => {
+      if (!res.headersSent) res.status(404).end();
+    });
+    stream.pipe(res);
+  }
+
   @RequirePermissions('product.approve')
   @Post('products/:id/approve')
   @HttpCode(HttpStatus.OK)

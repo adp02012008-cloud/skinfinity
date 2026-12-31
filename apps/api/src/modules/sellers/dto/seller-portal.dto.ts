@@ -125,7 +125,7 @@ export class CreateProductDto {
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(5)
+  @ArrayMaxSize(5, { message: 'A product can contain a maximum of 5 images.' })
   @IsMongoId({ each: true })
   imageAssetIds?: string[];
 
@@ -165,15 +165,37 @@ export class UpdateProductDto {
 
   @ApiPropertyOptional()
   @IsOptional()
+  @IsMongoId()
+  categoryId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  brandId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsObject()
   attributes?: Record<string, string | number | boolean>;
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(5)
+  @ArrayMaxSize(5, { message: 'A product can contain a maximum of 5 images.' })
   @IsMongoId({ each: true })
   imageAssetIds?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  seoTitle?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(320)
+  seoDescription?: string;
 }
 
 export class CreateVariantDto {

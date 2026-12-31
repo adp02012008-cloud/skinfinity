@@ -266,8 +266,8 @@ export class AdminService {
 
     const [documents, totalProducts, approvedProducts, totalListings, serviceability] = await Promise.all([
       docModel.find({ sellerId }).sort({ createdAt: -1 }).lean(),
-      productModel.countDocuments({ submittedBySellerId: sellerId }),
-      productModel.countDocuments({ submittedBySellerId: sellerId, approvalStatus: 'APPROVED' }),
+      productModel.countDocuments({ createdBySellerId: sellerId }),
+      productModel.countDocuments({ createdBySellerId: sellerId, approvalStatus: 'APPROVED' }),
       listingModel.countDocuments({ sellerId }),
       sellerModel.db.collection('seller_serviceability').find({ sellerId }).toArray(),
     ]);
@@ -367,6 +367,76 @@ export class AdminService {
       productModel.countDocuments(filter),
     ]);
     return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
+  }
+
+  async getProductDetails(productId: Types.ObjectId) {
+    const { productModel, categoryModel, brandModel, sellerModel, fileAssetModel } = this.requireModels();
+    const product = await productModel.findById(productId).lean();
+    if (!product) {
+      throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Product not found.' });
+    }
+    const [category, brand, seller, imageAssets] = await Promise.all([
+      categoryModel.findById(product.categoryId).select('name slug').lean(),
+      product.brandId ? brandModel.findById(product.brandId).select('name slug').lean() : Promise.resolve(null),
+      sellerModel
+        .findById(product.createdBySellerId)
+        .select('storeName businessName verificationStatus accountStatus')
+        .lean(),
+      product.imageAssetIds.length > 0
+        ? fileAssetModel
+            .find({ _id: { $in: product.imageAssetIds }, status: 'READY' })
+            .select('originalFilename mimeType storedSize width height accessLevel category status')
+            .lean()
+        : Promise.resolve([]),
+    ]);
+
+    const assetMap = new Map(imageAssets.map((a) => [a._id.toString(), a]));
+    const orderedImages = product.imageAssetIds
+      .map((id, index) => {
+        const asset = assetMap.get(id.toString());
+        return {
+          id: id.toString(),
+          isPrimary: index === 0,
+          order: index,
+          originalFilename: asset?.originalFilename ?? null,
+          mimeType: asset?.mimeType ?? null,
+          size: asset?.storedSize ?? null,
+          width: asset?.width ?? null,
+          height: asset?.height ?? null,
+          accessLevel: asset?.accessLevel ?? null,
+          status: asset?.status ?? 'MISSING',
+        };
+      });
+
+    return {
+      product,
+      category,
+      brand,
+      seller,
+      images: orderedImages,
+    };
+  }
+
+  async getProductImageStream(actor: AuthContext, productId: Types.ObjectId, fileId: Types.ObjectId) {
+    const { productModel } = this.requireModels();
+    if (!this.storageService) {
+      throw new ServiceUnavailableException({
+        code: ERROR_CODES.STORAGE_UNAVAILABLE,
+        message: 'File storage service is unavailable.',
+      });
+    }
+    const product = await productModel.findById(productId).select('imageAssetIds').lean();
+    if (!product) {
+      throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Product not found.' });
+    }
+    const belongsToProduct = (product.imageAssetIds ?? []).some((id) => id.toString() === fileId.toString());
+    if (!belongsToProduct) {
+      throw new NotFoundException({
+        code: ERROR_CODES.FILE_NOT_FOUND,
+        message: 'Requested image does not belong to this product.',
+      });
+    }
+    return this.storageService.getPrivateStream(fileId, actor);
   }
 
   async approveProduct(actor: AuthContext, productId: Types.ObjectId) {

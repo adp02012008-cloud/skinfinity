@@ -4,6 +4,7 @@ import {
   assertListingActivatable,
   assertProductSubmittable,
   assertValidListingPricing,
+  assertValidProductImageIds,
   assertValidSellerSlug,
   slugifyProductName,
 } from './seller-rules';
@@ -45,5 +46,15 @@ describe('Phase 7 seller business rules', () => {
 
   it('generates clean product slugs', () => {
     expect(slugifyProductName('Vitamin C Face Serum (30ml)!')).toBe('vitamin-c-face-serum-30ml');
+  });
+
+  it('enforces max 5 unique product images and preserves ordering (Phase 19.6)', () => {
+    const ids = ['id1', 'id2', 'id3', 'id4', 'id5'];
+    expect(assertValidProductImageIds(undefined)).toEqual([]);
+    expect(assertValidProductImageIds([])).toEqual([]);
+    expect(assertValidProductImageIds(['imgB', 'imgA', 'imgC'])).toEqual(['imgB', 'imgA', 'imgC']);
+    expect(assertValidProductImageIds(ids)).toEqual(ids);
+    expect(() => assertValidProductImageIds([...ids, 'id6'])).toThrow(BadRequestException);
+    expect(() => assertValidProductImageIds(['id1', 'id2', 'id1'])).toThrow(BadRequestException);
   });
 });

@@ -351,3 +351,35 @@
 - **Manual Render deploy required**: Yes — click **Manual Deploy → Deploy latest commit** on Render for `GET /api/v1/admin/sellers/:id`.
 - **Android APKs**: No rebuild required (zero Android app code changes).
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.6 — Complete Product Creation, Editing & Reusable Image Management (Completed)
+
+- **Root cause diagnosed (HTTP 400 Bad Request)**:
+  - `AddProductPage` called `files.slice(0, 5)` per upload batch and appended unconditionally to `imageIds` (`[...prev, ...ids]`). Repeated selections accumulated 8 image IDs (including duplicates), which failed `CreateProductDto`'s `@ArrayMaxSize(5)` validation with the generic `"The request contains invalid fields."` error.
+- **Reusable `ProductImageManager` (`apps/seller/src/components/ProductImageManager.tsx`)**:
+  - Enforces **max 5 images** counting existing saved images + newly selected images together before uploading.
+  - When a user selects more than available slots, displays an explicit message and an inline chooser to uncheck excess images (never silently discards).
+  - Pre-upload validation: 2 MB max per file, JPEG/PNG/WebP formats, non-empty, and duplicate detection.
+  - Real thumbnail previews (local `URL.createObjectURL` for new uploads + authenticated Bearer blob fetch for saved images; object URLs safely revoked).
+  - Per-image controls: Primary badge, Set Primary, Remove, Replace, Retry failed upload, Clear All with confirmation, desktop drag-and-drop and mobile left/right arrow reordering.
+- **Seller Product Flows (`apps/seller/src/pages/ProductsPages.tsx`, `apps/seller/src/routes/router.tsx`)**:
+  - Shared `ProductForm` powering both `AddProductPage` (`/products/new`) and new `EditProductPage` (`/products/:id/edit`).
+  - Pre-populates existing product details & images, prevents saving while uploading or with failed images, preserves form state on error, field-level validation messages, and unsaved-changes confirmation.
+  - Moderation lifecycle enforced: `DRAFT` editable & deletable; `REJECTED` displays rejection reason banner with Edit & Resubmit; `APPROVED`/`ARCHIVED` read-only.
+- **Backend Hardening (`apps/api/src/modules/sellers/`, `apps/api/src/modules/admin/`)**:
+  - Added `assertValidProductImageIds` (max 5 unique IDs, order-preserving) in `seller-rules.ts` and enforced in `createProduct` and `updateProduct`.
+  - Expanded `UpdateProductDto` & `updateProduct` to support `categoryId`, `brandId`, `seoTitle`, and `seoDescription`; blocked edits on `ARCHIVED` products.
+  - Added `GET /api/v1/admin/products/:id` and narrowly scoped `GET /api/v1/admin/products/:id/images/:fileId` (`product.read`, verifies image belongs to product).
+  - Fixed `createdBySellerId` count field name in `AdminService.getSellerDetails`.
+- **Admin Product Review (`apps/admin/src/pages/CatalogueAdminPages.tsx`, `apps/admin/src/routes/router.tsx`)**:
+  - Added `AdminProductDetailPage` (`/products/:id`) showing full product info, category, brand, seller link, authenticated image thumbnails with enlarged preview modal & primary badge, and explicit-reason Reject/Archive + Approve controls.
+  - Updated `AdminProductsPage` rows with `Review Details` links.
+- **Verification**:
+  - `pnpm build`: **9/9 packages passed**
+  - `pnpm typecheck`: **14/14 tasks passed**
+  - `pnpm lint`: **14/14 tasks passed (0 errors, 0 warnings)**
+  - `pnpm test`: **14/14 tasks passed** (`@marketplace/api`: **15/15 suites, 77/77 tests**; `@marketplace/utilities`: **3/3**)
+  - Seller debug APK rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1` (device `RZCY603ZCGN` not connected during build).
+- **Manual Render deploy required**: Yes — click **Manual Deploy → Deploy latest commit** on Render (`skinfinity-api-staging`) for the new backend validation and Admin product detail/image endpoints.
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

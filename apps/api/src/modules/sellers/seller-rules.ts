@@ -102,6 +102,32 @@ export function assertCanRemoveOwner(currentRole: string, activeOwnerCount: numb
   }
 }
 
+export const MAX_PRODUCT_IMAGES = 5;
+
+export function assertValidProductImageIds(imageAssetIds: string[] | undefined): string[] {
+  if (!imageAssetIds || imageAssetIds.length === 0) return [];
+  if (imageAssetIds.length > MAX_PRODUCT_IMAGES) {
+    throw new BadRequestException({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      message: `A product can contain a maximum of ${MAX_PRODUCT_IMAGES} images. Received ${imageAssetIds.length}.`,
+    });
+  }
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const id of imageAssetIds) {
+    const normalized = id.trim();
+    if (seen.has(normalized)) {
+      throw new BadRequestException({
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'Duplicate product images are not allowed. Please remove duplicate entries.',
+      });
+    }
+    seen.add(normalized);
+    unique.push(normalized);
+  }
+  return unique;
+}
+
 export function slugifyProductName(name: string): string {
   return name
     .toLowerCase()

@@ -44,6 +44,7 @@ import {
   assertListingActivatable,
   assertProductSubmittable,
   assertValidListingPricing,
+  assertValidProductImageIds,
   slugifyProductName,
 } from './seller-rules';
 
@@ -301,8 +302,9 @@ export class SellerPortalService {
 
   async createProduct(ctx: SellerRequestContext, dto: CreateProductDto) {
     const { productModel } = this.requireModels();
+    const validatedImageIds = assertValidProductImageIds(dto.imageAssetIds);
     const imageIds: Types.ObjectId[] = [];
-    for (const rawId of dto.imageAssetIds ?? []) {
+    for (const rawId of validatedImageIds) {
       imageIds.push(await this.assertOwnedReadyFile(rawId, ctx));
     }
 
@@ -343,19 +345,42 @@ export class SellerPortalService {
         message: 'Approved master products cannot be edited directly. Submit a correction request.',
       });
     }
+    if (product.approvalStatus === 'ARCHIVED') {
+      throw new BadRequestException({
+        code: ERROR_CODES.INVALID_STATE_TRANSITION,
+        message: 'Archived products cannot be edited.',
+      });
+    }
 
     const update: Record<string, unknown> = {};
+    const unset: Record<string, 1> = {};
     if (dto.name !== undefined) update.name = dto.name.trim();
     if (dto.description !== undefined) update.description = dto.description.trim();
     if (dto.shortDescription !== undefined) update.shortDescription = dto.shortDescription.trim();
+    if (dto.categoryId !== undefined) update.categoryId = new Types.ObjectId(dto.categoryId);
+    if (dto.brandId !== undefined) {
+      if (dto.brandId) {
+        update.brandId = new Types.ObjectId(dto.brandId);
+      } else {
+        unset.brandId = 1;
+      }
+    }
     if (dto.attributes !== undefined) update.attributes = dto.attributes;
+    if (dto.seoTitle !== undefined) update.seoTitle = dto.seoTitle.trim();
+    if (dto.seoDescription !== undefined) update.seoDescription = dto.seoDescription.trim();
     if (dto.imageAssetIds !== undefined) {
+      const validatedImageIds = assertValidProductImageIds(dto.imageAssetIds);
       const imageIds: Types.ObjectId[] = [];
-      for (const id of dto.imageAssetIds) imageIds.push(await this.assertOwnedReadyFile(id, ctx));
+      for (const id of validatedImageIds) imageIds.push(await this.assertOwnedReadyFile(id, ctx));
       update.imageAssetIds = imageIds;
     }
 
-    return productModel.findByIdAndUpdate(product._id, { $set: update }, { new: true });
+    const updateDoc: Record<string, unknown> = {};
+    if (Object.keys(update).length > 0) updateDoc.$set = update;
+    if (Object.keys(unset).length > 0) updateDoc.$unset = unset;
+    if (Object.keys(updateDoc).length === 0) return product;
+
+    return productModel.findByIdAndUpdate(product._id, updateDoc, { new: true });
   }
 
   async deleteDraftProduct(ctx: SellerRequestContext, productId: Types.ObjectId) {

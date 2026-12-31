@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Badge, Button, Card, EmptyState, Input, Skeleton } from '@marketplace/ui';
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Badge, Button, Card, EmptyState, ErrorMessage, Input, Skeleton } from '@marketplace/ui';
 import { formatPaiseToInr } from '@marketplace/utilities';
-import { apiClient } from '../lib/api';
+import { apiClient, appConfig } from '../lib/api';
 import { useAdminAuthStore } from '../stores/authStore';
 
 export function AdminCategoriesPage() {
@@ -153,18 +154,29 @@ export function AdminBrandsPage() {
   );
 }
 
+function productTone(status: string): 'success' | 'warning' | 'danger' | 'info' {
+  switch (status) {
+    case 'APPROVED':
+      return 'success';
+    case 'REJECTED':
+      return 'danger';
+    case 'PENDING_APPROVAL':
+      return 'info';
+    default:
+      return 'warning';
+  }
+}
+
 export function AdminProductsPage({ pendingOnly = false }: { pendingOnly?: boolean }) {
   const accessToken = useAdminAuthStore((s) => s.accessToken);
-  const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ['admin', 'products', pendingOnly],
     enabled: Boolean(accessToken),
-    queryFn: () => apiClient.get<{ success: boolean; data: Array<{ id: string; name: string; slug: string; approvalStatus: string }> }>(`/admin/products${pendingOnly ? '?status=PENDING_APPROVAL' : ''}`, accessToken ?? undefined),
-  });
-  const act = useMutation({
-    mutationFn: ({ id, op }: { id: string; op: 'approve' | 'reject' | 'archive' }) =>
-      apiClient.post(`/admin/products/${id}/${op}`, op === 'approve' ? {} : { reason: `Admin ${op}` }, accessToken ?? undefined),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['admin', 'products'] }),
+    queryFn: () =>
+      apiClient.get<{
+        success: boolean;
+        data: Array<{ id?: string; _id?: string; name: string; slug: string; approvalStatus: string; imageAssetIds?: string[] }>;
+      }>(`/admin/products${pendingOnly ? '?status=PENDING_APPROVAL' : ''}`, accessToken ?? undefined),
   });
 
   const items = data?.data ?? [];
@@ -173,33 +185,384 @@ export function AdminProductsPage({ pendingOnly = false }: { pendingOnly?: boole
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">{pendingOnly ? 'Pending Product Approval' : 'All Products'}</h1>
-        <p className="text-sm text-slate-600">Approve, reject, or archive seller-submitted products.</p>
+        <p className="text-sm text-slate-600">Inspect submitted product details and images before approving, rejecting, or archiving.</p>
       </div>
-      {isLoading ? <Skeleton className="h-40 w-full" /> : items.length === 0 ? (
+      {isLoading ? (
+        <Skeleton className="h-40 w-full" />
+      ) : items.length === 0 ? (
         <EmptyState title={pendingOnly ? 'No pending products' : 'No products found'} description="Submitted products will appear here." />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[600px] text-left text-sm">
+          <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Slug</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
+              <tr>
+                <th className="px-4 py-3">Name</th>
+                <th className="px-4 py-3">Slug</th>
+                <th className="px-4 py-3">Images</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {items.map((p) => (
-                <tr key={p.id}>
-                  <td className="px-4 py-3 font-medium text-slate-900">{p.name}</td>
-                  <td className="px-4 py-3 text-xs text-slate-600">{p.slug}</td>
-                  <td className="px-4 py-3"><Badge tone={p.approvalStatus === 'APPROVED' ? 'success' : 'warning'}>{p.approvalStatus}</Badge></td>
-                  <td className="flex justify-end gap-2 px-4 py-3">
-                    {p.approvalStatus !== 'APPROVED' ? <Button size="sm" onClick={() => act.mutate({ id: p.id, op: 'approve' })}>Approve</Button> : null}
-                    <Button size="sm" variant="outline" onClick={() => act.mutate({ id: p.id, op: 'reject' })}>Reject</Button>
-                    <Button size="sm" variant="danger" onClick={() => act.mutate({ id: p.id, op: 'archive' })}>Archive</Button>
-                  </td>
-                </tr>
-              ))}
+              {items.map((p) => {
+                const pid = p.id ?? p._id ?? '';
+                return (
+                  <tr key={pid}>
+                    <td className="px-4 py-3 font-medium text-slate-900">{p.name}</td>
+                    <td className="px-4 py-3 text-xs text-slate-600">{p.slug}</td>
+                    <td className="px-4 py-3 text-xs text-slate-600">{p.imageAssetIds?.length ?? 0} / 5</td>
+                    <td className="px-4 py-3">
+                      <Badge tone={productTone(p.approvalStatus)}>{p.approvalStatus}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Link to={`/products/${pid}`}>
+                        <Button size="sm" variant="outline">Review Details</Button>
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </Card>
       )}
+    </div>
+  );
+}
+
+interface AdminProductDetailsPayload {
+  product: {
+    _id: string;
+    name: string;
+    slug: string;
+    description: string;
+    shortDescription?: string;
+    approvalStatus: string;
+    rejectionReason?: string;
+    seoTitle?: string;
+    seoDescription?: string;
+    createdAt?: string;
+    updatedAt?: string;
+  };
+  category: { _id: string; name: string; slug: string } | null;
+  brand: { _id: string; name: string; slug: string } | null;
+  seller: {
+    _id: string;
+    storeName: string;
+    businessName: string;
+    verificationStatus: string;
+    accountStatus: string;
+  } | null;
+  images: Array<{
+    id: string;
+    isPrimary: boolean;
+    order: number;
+    originalFilename: string | null;
+    mimeType: string | null;
+    size: number | null;
+    width: number | null;
+    height: number | null;
+    status: string;
+  }>;
+}
+
+export function AdminProductDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const accessToken = useAdminAuthStore((s) => s.accessToken);
+  const qc = useQueryClient();
+  const [reason, setReason] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const [enlargedImageId, setEnlargedImageId] = useState<string | null>(null);
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['admin', 'product-detail', id],
+    enabled: Boolean(accessToken && id),
+    queryFn: () =>
+      apiClient.get<{ success: boolean; data: AdminProductDetailsPayload }>(
+        `/admin/products/${id}`,
+        accessToken ?? undefined,
+      ),
+  });
+
+  const detail = data?.data;
+
+  useEffect(() => {
+    if (!accessToken || !id || !detail?.images?.length) return;
+    let cancelled = false;
+    const created: string[] = [];
+
+    void (async () => {
+      const map: Record<string, string> = {};
+      for (const img of detail.images) {
+        try {
+          const res = await fetch(`${appConfig.apiBaseUrl}/admin/products/${id}/images/${img.id}`, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          created.push(url);
+          map[img.id] = url;
+        } catch {
+          // Leave missing preview gracefully
+        }
+      }
+      if (!cancelled) {
+        setPreviewUrls(map);
+      } else {
+        created.forEach((u) => URL.revokeObjectURL(u));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      created.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [accessToken, id, detail?.images]);
+
+  const act = useMutation({
+    mutationFn: ({ op, body }: { op: 'approve' | 'reject' | 'archive'; body: Record<string, unknown> }) =>
+      apiClient.post(`/admin/products/${id}/${op}`, body, accessToken ?? undefined),
+    onSuccess: (_res, vars) => {
+      setActionError(null);
+      setActionSuccess(`Product ${vars.op} action completed.`);
+      setReason('');
+      void qc.invalidateQueries({ queryKey: ['admin', 'product-detail', id] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'products'] });
+    },
+    onError: (err) => {
+      setActionSuccess(null);
+      setActionError(err instanceof Error ? err.message : 'Action failed.');
+    },
+  });
+
+  if (isLoading) return <Skeleton className="h-96 w-full" />;
+  if (isError || !detail) {
+    return (
+      <EmptyState
+        title="Product not found"
+        description="Unable to load this product's review details."
+        action={
+          <Link to="/products">
+            <Button variant="outline">Back to Products</Button>
+          </Link>
+        }
+      />
+    );
+  }
+
+  const { product, category, brand, seller, images } = detail;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900">{product.name}</h1>
+            <Badge tone={productTone(product.approvalStatus)}>{product.approvalStatus}</Badge>
+          </div>
+          <p className="text-xs text-slate-500">Slug: {product.slug}</p>
+        </div>
+        <Link to="/products">
+          <Button variant="outline">Back to Products</Button>
+        </Link>
+      </div>
+
+      {actionError ? <ErrorMessage message={actionError} /> : null}
+      {actionSuccess ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+          {actionSuccess}
+        </div>
+      ) : null}
+
+      {product.rejectionReason ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          <p className="font-semibold">Rejection Reason</p>
+          <p className="mt-0.5">{product.rejectionReason}</p>
+        </div>
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="space-y-4 lg:col-span-2">
+          <h2 className="text-base font-semibold text-slate-900">Product Information</h2>
+          <div className="grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <p className="text-xs uppercase text-slate-500">Category</p>
+              <p className="font-medium text-slate-900">{category?.name ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase text-slate-500">Brand</p>
+              <p className="font-medium text-slate-900">{brand?.name ?? 'No brand'}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase text-slate-500">Submitted By</p>
+              {seller ? (
+                <Link to={`/sellers/${seller._id}`} className="font-medium text-indigo-700 hover:underline">
+                  {seller.storeName} ({seller.businessName})
+                </Link>
+              ) : (
+                <p className="text-slate-600">—</p>
+              )}
+            </div>
+            <div>
+              <p className="text-xs uppercase text-slate-500">Seller Status</p>
+              {seller ? (
+                <div className="flex gap-1.5">
+                  <Badge tone={seller.verificationStatus === 'APPROVED' ? 'success' : 'warning'}>
+                    {seller.verificationStatus}
+                  </Badge>
+                  <Badge tone={seller.accountStatus === 'ACTIVE' ? 'success' : 'danger'}>
+                    {seller.accountStatus}
+                  </Badge>
+                </div>
+              ) : (
+                <p className="text-slate-600">—</p>
+              )}
+            </div>
+          </div>
+          {product.shortDescription ? (
+            <div>
+              <p className="text-xs uppercase text-slate-500">Short Description</p>
+              <p className="mt-1 text-sm text-slate-800">{product.shortDescription}</p>
+            </div>
+          ) : null}
+          <div>
+            <p className="text-xs uppercase text-slate-500">Full Description</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{product.description}</p>
+          </div>
+        </Card>
+
+        <Card className="space-y-4">
+          <h2 className="text-base font-semibold text-slate-900">Moderation Actions</h2>
+          <div>
+            <label htmlFor="modReason" className="mb-1 block text-xs font-medium text-slate-700">
+              Reason (required for Reject / Archive)
+            </label>
+            <textarea
+              id="modReason"
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Explain why the product is being rejected or archived..."
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            {product.approvalStatus === 'PENDING_APPROVAL' ? (
+              <>
+                <Button
+                  disabled={act.isPending}
+                  onClick={() => act.mutate({ op: 'approve', body: {} })}
+                >
+                  Approve Product
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={act.isPending}
+                  onClick={() => {
+                    if (reason.trim().length < 3) {
+                      setActionError('Enter a clear rejection reason (at least 3 characters).');
+                      return;
+                    }
+                    act.mutate({ op: 'reject', body: { reason: reason.trim() } });
+                  }}
+                >
+                  Reject Product
+                </Button>
+              </>
+            ) : null}
+            {product.approvalStatus !== 'ARCHIVED' ? (
+              <Button
+                variant="danger"
+                disabled={act.isPending}
+                onClick={() => {
+                  if (reason.trim().length < 3) {
+                    setActionError('Enter a reason before archiving (at least 3 characters).');
+                    return;
+                  }
+                  act.mutate({ op: 'archive', body: { reason: reason.trim() } });
+                }}
+              >
+                Archive Product
+              </Button>
+            ) : null}
+          </div>
+        </Card>
+      </div>
+
+      <Card className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-900">
+            Product Images ({images.length} / 5)
+          </h2>
+          <p className="text-xs text-slate-500">Click any image to enlarge preview.</p>
+        </div>
+        {images.length === 0 ? (
+          <p className="text-sm text-slate-600">No images uploaded for this product.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
+            {images.map((img) => {
+              const url = previewUrls[img.id];
+              return (
+                <button
+                  key={img.id}
+                  type="button"
+                  onClick={() => url && setEnlargedImageId(img.id)}
+                  className="overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-indigo-400"
+                >
+                  <div className="relative aspect-square bg-slate-100">
+                    {url ? (
+                      <img src={url} alt={img.originalFilename ?? 'Product image'} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                        Loading...
+                      </div>
+                    )}
+                    {img.isPrimary ? (
+                      <span className="absolute left-1.5 top-1.5 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                        Primary
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="p-2">
+                    <p className="truncate text-xs font-medium text-slate-800">
+                      {img.originalFilename ?? `Image ${img.order + 1}`}
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      {img.size ? `${(img.size / 1024).toFixed(0)} KB` : '—'}
+                      {img.width && img.height ? ` • ${img.width}×${img.height}` : ''}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      {enlargedImageId && previewUrls[enlargedImageId] ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 p-4"
+          onClick={() => setEnlargedImageId(null)}
+        >
+          <div className="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-xl bg-white p-2 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={previewUrls[enlargedImageId]}
+              alt="Enlarged product preview"
+              className="max-h-[80vh] w-auto rounded-lg object-contain"
+            />
+            <div className="mt-2 flex justify-end">
+              <Button size="sm" variant="outline" onClick={() => setEnlargedImageId(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,7 +1,9 @@
-import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
+import { BadRequestException, ConflictException, PayloadTooLargeException } from '@nestjs/common';
+import { Types } from 'mongoose';
 import sharp from 'sharp';
 import { FileValidationService } from './services/file-validation.service';
 import { ImageProcessingService } from './services/image-processing.service';
+import { StorageService } from './services/storage.service';
 
 describe('Phase 6 file validation & Sharp image processing', () => {
   const validator = new FileValidationService();
@@ -63,5 +65,88 @@ describe('Phase 6 file validation & Sharp image processing', () => {
   it('rejects corrupted image buffers safely', async () => {
     const corruptPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1, 2, 3, 4]);
     await expect(processor.processImage(corruptPng, 'PRODUCT_IMAGE')).rejects.toThrow(BadRequestException);
+  });
+
+  it('blocks deleting a GridFS file still referenced by a product (Phase 19.6)', async () => {
+    const fileId = new Types.ObjectId();
+    const ownerId = new Types.ObjectId();
+    const fileAssetModel = {
+      findById: jest.fn().mockResolvedValue({
+        _id: fileId,
+        ownerUserId: ownerId,
+        status: 'READY',
+        category: 'PRODUCT_IMAGE',
+        accessLevel: 'PUBLIC',
+        gridfsFileId: new Types.ObjectId(),
+      }),
+      updateOne: jest.fn(),
+    };
+    const productModel = {
+      exists: jest.fn().mockResolvedValue({ _id: new Types.ObjectId() }),
+    };
+    const gridFsProvider = { deleteFile: jest.fn() };
+
+    const service = new StorageService(
+      { get: jest.fn() } as never,
+      gridFsProvider as never,
+      validator,
+      processor,
+      fileAssetModel as never,
+      productModel as never,
+      undefined,
+    );
+
+    await expect(
+      service.deleteFile(fileId, { userId: ownerId.toString(), roles: ['SELLER'], permissions: [], sessionId: 's1', portal: 'SELLER' }),
+    ).rejects.toThrow(ConflictException);
+    expect(gridFsProvider.deleteFile).not.toHaveBeenCalled();
+    expect(fileAssetModel.updateOne).not.toHaveBeenCalled();
+  });
+
+  it('supports safe dry-run and delete cleanup of unreferenced uploads only (Phase 19.6)', async () => {
+    const referencedId = new Types.ObjectId();
+    const orphanId = new Types.ObjectId();
+    const orphanGridFsId = new Types.ObjectId();
+    const fileAssetModel = {
+      find: jest.fn().mockReturnValue({
+        select: () => ({
+          limit: async () => [
+            { _id: referencedId, gridfsFileId: new Types.ObjectId(), status: 'READY' },
+            { _id: orphanId, gridfsFileId: orphanGridFsId, status: 'READY' },
+          ],
+        }),
+      }),
+      updateOne: jest.fn().mockResolvedValue({}),
+    };
+    const productModel = {
+      exists: jest.fn().mockImplementation(({ imageAssetIds }: { imageAssetIds: Types.ObjectId }) =>
+        imageAssetIds.toString() === referencedId.toString() ? { _id: new Types.ObjectId() } : null,
+      ),
+    };
+    const gridFsProvider = { deleteFile: jest.fn().mockResolvedValue(undefined) };
+
+    const service = new StorageService(
+      { get: jest.fn() } as never,
+      gridFsProvider as never,
+      validator,
+      processor,
+      fileAssetModel as never,
+      productModel as never,
+      undefined,
+    );
+
+    const dryRun = await service.cleanupUnreferencedUploads({ olderThanHours: 24, dryRun: true });
+    expect(dryRun.dryRun).toBe(true);
+    expect(dryRun.scanned).toBe(2);
+    expect(dryRun.skippedReferenced).toBe(1);
+    expect(dryRun.candidates).toEqual([orphanId.toString()]);
+    expect(dryRun.deletedCount).toBe(0);
+    expect(gridFsProvider.deleteFile).not.toHaveBeenCalled();
+
+    const execute = await service.cleanupUnreferencedUploads({ olderThanHours: 24, dryRun: false });
+    expect(execute.dryRun).toBe(false);
+    expect(execute.skippedReferenced).toBe(1);
+    expect(execute.deletedCount).toBe(1);
+    expect(gridFsProvider.deleteFile).toHaveBeenCalledWith(orphanGridFsId.toString());
   });
 });

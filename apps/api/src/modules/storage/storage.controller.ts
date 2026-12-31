@@ -158,4 +158,20 @@ export class StorageController {
     const data = await this.storageService.listAdminFiles(Number(page) || 1, Number(limit) || 20);
     return { success: true, data };
   }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('settings.manage')
+  @Post('admin/storage/cleanup')
+  @ApiOperation({ summary: 'Safely inspect or clean up unreferenced GridFS uploads (dryRun defaults to true)' })
+  async cleanupOrphans(
+    @Body() body?: { olderThanHours?: number; dryRun?: boolean; limit?: number },
+  ) {
+    const data = await this.storageService.cleanupUnreferencedUploads({
+      olderThanHours: body?.olderThanHours,
+      dryRun: body?.dryRun ?? true,
+      limit: body?.limit,
+    });
+    return { success: true, data };
+  }
 }

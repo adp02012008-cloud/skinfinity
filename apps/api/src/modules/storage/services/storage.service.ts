@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -255,6 +256,24 @@ export class StorageService {
     };
   }
 
+  private async isAssetReferenced(assetId: Types.ObjectId): Promise<string | null> {
+    if (this.productModel) {
+      const productRef = await this.productModel.exists({ imageAssetIds: assetId });
+      if (productRef) return 'products';
+    }
+    if (this.sellerModel) {
+      const sellerRef = await this.sellerModel.exists({
+        $or: [{ logoAssetId: assetId }, { bannerAssetId: assetId }],
+      });
+      if (sellerRef) return 'sellers';
+      const docRef = await this.sellerModel.db
+        .collection('seller_documents')
+        .findOne({ fileAssetId: assetId }, { projection: { _id: 1 } });
+      if (docRef) return 'seller_documents';
+    }
+    return null;
+  }
+
   async deleteFile(fileId: Types.ObjectId, actor: AuthContext): Promise<void> {
     const fileAssetModel = this.requireModel();
     const asset = await fileAssetModel.findById(fileId);
@@ -262,6 +281,14 @@ export class StorageService {
       throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'File not found.' });
     }
     this.assertCanAccess(asset, actor);
+
+    const refCollection = await this.isAssetReferenced(asset._id);
+    if (refCollection) {
+      throw new ConflictException({
+        code: ERROR_CODES.FILE_IN_USE,
+        message: `Cannot delete this file because it is still referenced by ${refCollection}.`,
+      });
+    }
 
     await fileAssetModel.updateOne({ _id: asset._id }, { $set: { status: 'DELETION_PENDING' } });
     if (asset.gridfsFileId) {
@@ -273,6 +300,68 @@ export class StorageService {
       { _id: asset._id },
       { $set: { status: 'DELETED', deletedAt: new Date() } },
     );
+  }
+
+  async cleanupUnreferencedUploads(options?: {
+    olderThanHours?: number;
+    dryRun?: boolean;
+    limit?: number;
+  }): Promise<{
+    dryRun: boolean;
+    olderThanHours: number;
+    scanned: number;
+    skippedReferenced: number;
+    candidates: string[];
+    deletedCount: number;
+  }> {
+    const fileAssetModel = this.requireModel();
+    const olderThanHours = Math.max(1, options?.olderThanHours ?? 24);
+    const dryRun = options?.dryRun ?? true;
+    const limit = Math.min(Math.max(1, options?.limit ?? 100), 500);
+    const cutoff = new Date(Date.now() - olderThanHours * 60 * 60 * 1000);
+
+    const assets = await fileAssetModel
+      .find({
+        status: { $in: ['READY', 'FAILED'] },
+        category: { $in: ['PRODUCT_IMAGE', 'PRODUCT_VARIANT_IMAGE'] },
+        createdAt: { $lt: cutoff },
+      })
+      .select('_id gridfsFileId status')
+      .limit(limit);
+
+    let skippedReferenced = 0;
+    const candidates: string[] = [];
+    let deletedCount = 0;
+
+    for (const asset of assets) {
+      const refCollection = await this.isAssetReferenced(asset._id);
+      if (refCollection) {
+        skippedReferenced += 1;
+        continue;
+      }
+      candidates.push(asset._id.toString());
+      if (!dryRun) {
+        if (asset.gridfsFileId) {
+          await this.gridFsProvider.deleteFile(asset.gridfsFileId.toString()).catch((err) => {
+            this.logger.warn(`GridFS orphan cleanup warning: ${(err as Error).message}`);
+          });
+        }
+        await fileAssetModel.updateOne(
+          { _id: asset._id },
+          { $set: { status: 'DELETED', deletedAt: new Date() } },
+        );
+        deletedCount += 1;
+      }
+    }
+
+    return {
+      dryRun,
+      olderThanHours,
+      scanned: assets.length,
+      skippedReferenced,
+      candidates,
+      deletedCount,
+    };
   }
 
   async getAdminUsageReport() {

@@ -13,9 +13,34 @@ interface ProductSummary {
   slug: string;
   brandName?: string;
   primaryImageId?: string;
+  primaryImageUrl?: string | null;
+  imageUrls?: string[];
   lowestPricePaise?: number;
   mrpPaise?: number;
   inStock?: boolean;
+}
+
+function resolvePublicImageUrl(product: {
+  primaryImageUrl?: string | null;
+  imageUrls?: string[];
+  primaryImageId?: string;
+}): string | null {
+  const raw = product.primaryImageUrl ?? product.imageUrls?.[0] ?? null;
+  const apiOrigin = appConfig.apiBaseUrl.replace(/\/api\/v1\/?$/, '');
+  if (raw) {
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return `${apiOrigin}${raw.startsWith('/') ? raw : `/${raw}`}`;
+  }
+  if (product.primaryImageId) {
+    return `${appConfig.apiBaseUrl}/files/public/${product.primaryImageId}`;
+  }
+  return null;
+}
+
+function resolveAssetUrl(pathOrUrl: string): string {
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  const apiOrigin = appConfig.apiBaseUrl.replace(/\/api\/v1\/?$/, '');
+  return `${apiOrigin}${pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`}`;
 }
 
 interface CategoryRecord {
@@ -35,13 +60,15 @@ interface BrandRecord {
 function ProductGrid({ items }: { items: ProductSummary[] }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {items.map((product) => (
+      {items.map((product) => {
+        const imageUrl = resolvePublicImageUrl(product);
+        return (
         <Link key={product.id} to={`/product/${product.slug}`}>
           <Card className="flex h-full flex-col overflow-hidden p-0 transition-shadow hover:shadow-md">
             <div className="flex aspect-square items-center justify-center bg-slate-100">
-              {product.primaryImageId ? (
+              {imageUrl ? (
                 <img
-                  src={`${appConfig.apiBaseUrl}/files/public/${product.primaryImageId}`}
+                  src={imageUrl}
                   alt={product.name}
                   className="h-full w-full object-cover"
                   loading="lazy"
@@ -68,7 +95,8 @@ function ProductGrid({ items }: { items: ProductSummary[] }) {
             </div>
           </Card>
         </Link>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -321,18 +349,25 @@ export function CatalogueSectionPage({
 }
 
 interface ProductDetailResponse {
-  id: string;
-  name: string;
-  slug: string;
-  description?: string;
-  imageAssetIds?: string[];
+  product: {
+    id: string;
+    name: string;
+    slug: string;
+    description?: string;
+    shortDescription?: string;
+    primaryImageUrl?: string | null;
+    imageUrls?: string[];
+  };
   offers?: Array<{
     listingId: string;
-    sellerName: string;
+    sellerStoreName?: string;
+    sellerName?: string;
     sellingPricePaise: number;
     mrpPaise: number;
-    availableQuantity: number;
+    inStock?: boolean;
+    availableQuantity?: number;
   }>;
+  defaultListingId?: string | null;
 }
 
 export function ProductDetailPage() {
@@ -342,6 +377,7 @@ export function ProductDetailPage() {
   const [pinStatus, setPinStatus] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [selectedListingId, setSelectedListingId] = useState<string>('');
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['buyer', 'product', slug],
@@ -349,9 +385,17 @@ export function ProductDetailPage() {
     queryFn: () => apiClient.get<{ success: boolean; data: ProductDetailResponse }>(`/products/slug/${slug}`),
   });
 
-  const product = data?.data;
-  const offers = product?.offers ?? [];
-  const activeOffer = offers.find((o) => o.listingId === selectedListingId) ?? offers[0];
+  const payload = data?.data;
+  const product = payload?.product;
+  const offers = payload?.offers ?? [];
+  const activeOffer =
+    offers.find((o) => o.listingId === selectedListingId) ??
+    offers.find((o) => o.listingId === payload?.defaultListingId) ??
+    offers[0];
+  const galleryUrls = (product?.imageUrls ?? []).map(resolveAssetUrl);
+  const activeImageUrl =
+    galleryUrls[activeImageIdx] ??
+    (product?.primaryImageUrl ? resolveAssetUrl(product.primaryImageUrl) : null);
 
   const checkPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -415,22 +459,44 @@ export function ProductDetailPage() {
     );
   }
 
+  const offerInStock = activeOffer
+    ? activeOffer.inStock ?? (typeof activeOffer.availableQuantity === 'number' ? activeOffer.availableQuantity > 0 : false)
+    : false;
+
   return (
     <div className="space-y-6">
       <Link to="/products" className="text-sm font-medium text-indigo-600 hover:underline">
         ← Back to products
       </Link>
       <Card className="grid gap-6 md:grid-cols-2">
-        <div className="flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-slate-100">
-          {product.imageAssetIds?.[0] ? (
-            <img
-              src={`${appConfig.apiBaseUrl}/files/public/${product.imageAssetIds[0]}`}
-              alt={product.name}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <Package className="h-16 w-16 text-slate-300" />
-          )}
+        <div className="space-y-3">
+          <div className="flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-slate-100">
+            {activeImageUrl ? (
+              <img
+                src={activeImageUrl}
+                alt={product.name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <Package className="h-16 w-16 text-slate-300" />
+            )}
+          </div>
+          {galleryUrls.length > 1 ? (
+            <div className="grid grid-cols-5 gap-2">
+              {galleryUrls.map((url, idx) => (
+                <button
+                  key={url}
+                  type="button"
+                  onClick={() => setActiveImageIdx(idx)}
+                  className={`aspect-square overflow-hidden rounded-lg border-2 ${
+                    idx === activeImageIdx ? 'border-indigo-600' : 'border-slate-200'
+                  }`}
+                >
+                  <img src={url} alt={`${product.name} ${idx + 1}`} className="h-full w-full object-cover" />
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
         <div className="space-y-4">
           <h1 className="text-2xl font-bold text-slate-900">{product.name}</h1>
@@ -451,8 +517,12 @@ export function ProductDetailPage() {
                   }`}
                 >
                   <span>
-                    <span className="font-semibold text-slate-900">{offer.sellerName}</span>
-                    <span className="ml-2 text-xs text-slate-500">({offer.availableQuantity} in stock)</span>
+                    <span className="font-semibold text-slate-900">
+                      {offer.sellerStoreName ?? offer.sellerName ?? 'Verified Seller'}
+                    </span>
+                    <span className="ml-2 text-xs text-slate-500">
+                      {offer.inStock === false ? '(Out of stock)' : '(In stock)'}
+                    </span>
                   </span>
                   <span className="font-bold text-slate-900">{formatPaiseToInr(offer.sellingPricePaise)}</span>
                 </button>
@@ -475,7 +545,7 @@ export function ProductDetailPage() {
           {actionMsg ? <p className="text-xs font-medium text-indigo-700">{actionMsg}</p> : null}
 
           <div className="flex flex-wrap gap-3 pt-2">
-            <Button onClick={addToCart} disabled={!activeOffer || activeOffer.availableQuantity < 1}>
+            <Button onClick={addToCart} disabled={!activeOffer || !offerInStock}>
               <ShoppingCart className="h-4 w-4" />
               <span>Add to Cart</span>
             </Button>

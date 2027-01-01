@@ -47,6 +47,7 @@ interface WorkspacePayload {
     size?: string;
     colour?: string;
     weightOrVolume?: string;
+    imageAssetIds?: string[];
     isActive: boolean;
   }>;
   listings: Array<{
@@ -1233,16 +1234,54 @@ function RevisionRequestCard({
     colour: v.colour ?? '',
     size: v.size ?? '',
     weightOrVolume: v.weightOrVolume ?? '',
+    imageAssetIds: v.imageAssetIds ?? [],
     isActive: v.isActive !== false,
     isNew: false,
   }));
   const [revVariants, setRevVariants] = useState(initialRevVariants);
+  const [expandedVarCode, setExpandedVarCode] = useState<string | null>(null);
   const [newColour, setNewColour] = useState('');
   const [newSize, setNewSize] = useState('');
   const [newWeight, setNewWeight] = useState('');
+  const [genColours, setGenColours] = useState('');
+  const [genSizes, setGenSizes] = useState('');
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  const generateRevCombinations = () => {
+    const colours = Array.from(new Set(genColours.split(',').map((s) => s.trim()).filter(Boolean)));
+    const sizes = Array.from(new Set(genSizes.split(',').map((s) => s.trim()).filter(Boolean)));
+    if (colours.length === 0 && sizes.length === 0) {
+      setErrMsg('Enter comma-separated colours and/or sizes to generate combinations.');
+      return;
+    }
+    const cList = colours.length ? colours : [''];
+    const sList = sizes.length ? sizes : [''];
+    const existingCodes = new Set(revVariants.map((v) => v.variantCode.toUpperCase()));
+    const added: typeof revVariants = [];
+    for (const c of cList) {
+      for (const s of sList) {
+        const parts = [c, s].filter(Boolean);
+        const code = parts.map((p) => p.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 6) || 'VAR').join('-');
+        if (!code || existingCodes.has(code)) continue;
+        if (revVariants.length + added.length >= 50) {
+          setErrMsg('Maximum 50 variants allowed per product.');
+          break;
+        }
+        existingCodes.add(code);
+        added.push({ variantId: '', variantCode: code, colour: c, size: s, weightOrVolume: '', imageAssetIds: [], isActive: true, isNew: true });
+      }
+    }
+    if (added.length === 0) {
+      setErrMsg('All generated combinations already exist.');
+      return;
+    }
+    setErrMsg(null);
+    setRevVariants((prev) => [...prev, ...added]);
+    setGenColours('');
+    setGenSizes('');
+  };
 
   const addProposedVariant = () => {
     const parts = [newColour.trim(), newSize.trim(), newWeight.trim()].filter(Boolean);
@@ -1260,7 +1299,7 @@ function RevisionRequestCard({
     setErrMsg(null);
     setRevVariants((prev) => [
       ...prev,
-      { variantId: '', variantCode: code, colour: newColour.trim(), size: newSize.trim(), weightOrVolume: newWeight.trim(), isActive: true, isNew: true },
+      { variantId: '', variantCode: code, colour: newColour.trim(), size: newSize.trim(), weightOrVolume: newWeight.trim(), imageAssetIds: [], isActive: true, isNew: true },
     ]);
     setNewColour('');
     setNewSize('');
@@ -1293,8 +1332,9 @@ function RevisionRequestCard({
       );
       const prevImgIds = product.imageAssetIds ?? [];
       const imgsChanged = JSON.stringify(readyImgIds) !== JSON.stringify(prevImgIds);
-      const variantsChanged = JSON.stringify(revVariants.map(({ variantCode, colour, size, weightOrVolume, isActive }) => ({ variantCode, colour, size, weightOrVolume, isActive }))) !==
-        JSON.stringify(initialRevVariants.map(({ variantCode, colour, size, weightOrVolume, isActive }) => ({ variantCode, colour, size, weightOrVolume, isActive })));
+      const variantsChanged =
+        JSON.stringify(revVariants.map(({ variantCode, colour, size, weightOrVolume, imageAssetIds, isActive }) => ({ variantCode, colour, size, weightOrVolume, imageAssetIds, isActive }))) !==
+        JSON.stringify(initialRevVariants.map(({ variantCode, colour, size, weightOrVolume, imageAssetIds, isActive }) => ({ variantCode, colour, size, weightOrVolume, imageAssetIds, isActive })));
 
       return apiClient.post(
         `/seller/products/${pid}/revisions`,
@@ -1316,6 +1356,7 @@ function RevisionRequestCard({
                   ...(v.colour ? { colour: v.colour } : {}),
                   ...(v.size ? { size: v.size } : {}),
                   ...(v.weightOrVolume ? { weightOrVolume: v.weightOrVolume } : {}),
+                  imageAssetIds: v.imageAssetIds,
                   isActive: v.isActive,
                 })),
               }
@@ -1391,40 +1432,88 @@ function RevisionRequestCard({
         </div>
         {revVariants.length > 0 ? (
           <div className="space-y-2">
-            {revVariants.map((rv, idx) => (
-              <div key={rv.variantCode} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-semibold text-slate-800">{rv.variantCode}</span>
-                  <span className="text-slate-600">{[rv.colour, rv.size, rv.weightOrVolume].filter(Boolean).join(' / ') || 'Default'}</span>
-                  {rv.isNew ? <Badge tone="info">NEW</Badge> : null}
-                  {!rv.isActive ? <Badge tone="warning">DEACTIVATE</Badge> : null}
+            {revVariants.map((rv, idx) => {
+              const isExpanded = expandedVarCode === rv.variantCode;
+              const varManagedImgs: ManagedProductImage[] = rv.imageAssetIds.map((assetId, i) => ({
+                key: `var-${rv.variantCode}-${assetId}-${i}`,
+                assetId,
+                filename: `${rv.variantCode} image ${i + 1}`,
+                status: 'ready',
+              }));
+              return (
+                <div key={rv.variantCode} className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-semibold text-slate-800">{rv.variantCode}</span>
+                      <span className="text-slate-600">{[rv.colour, rv.size, rv.weightOrVolume].filter(Boolean).join(' / ') || 'Default'}</span>
+                      <span className="text-[11px] text-slate-500">({rv.imageAssetIds.length}/5 imgs)</span>
+                      {rv.isNew ? <Badge tone="info">NEW</Badge> : null}
+                      {!rv.isActive ? <Badge tone="warning">DEACTIVATE</Badge> : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button size="sm" variant="outline" onClick={() => setExpandedVarCode(isExpanded ? null : rv.variantCode)}>
+                        {isExpanded ? 'Hide Images' : 'Images'}
+                      </Button>
+                      {rv.colour && rv.imageAssetIds.length > 0 ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setRevVariants((prev) =>
+                              prev.map((x) =>
+                                x.colour.toLowerCase() === rv.colour.toLowerCase() ? { ...x, imageAssetIds: [...rv.imageAssetIds] } : x,
+                              ),
+                            )
+                          }
+                        >
+                          Apply to all {rv.colour}
+                        </Button>
+                      ) : null}
+                      {rv.isNew ? (
+                        <Button size="sm" variant="outline" onClick={() => setRevVariants((prev) => prev.filter((_, i) => i !== idx))}>
+                          Remove
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setRevVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, isActive: !x.isActive } : x)))}
+                        >
+                          {rv.isActive ? 'Deactivate' : 'Keep Active'}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  {isExpanded ? (
+                    <div className="border-t border-slate-100 pt-2">
+                      <ProductImageManager
+                        accessToken={accessToken}
+                        value={varManagedImgs}
+                        disabled={submitRev.isPending}
+                        onChange={(next) => {
+                          const ready = Array.from(new Set(next.filter((x) => x.status === 'ready' && x.assetId).map((x) => x.assetId!)));
+                          setRevVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, imageAssetIds: ready } : x)));
+                        }}
+                      />
+                    </div>
+                  ) : null}
                 </div>
-                <div className="flex items-center gap-2">
-                  {rv.isNew ? (
-                    <Button size="sm" variant="outline" onClick={() => setRevVariants((prev) => prev.filter((_, i) => i !== idx))}>
-                      Remove
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setRevVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, isActive: !x.isActive } : x)))}
-                    >
-                      {rv.isActive ? 'Deactivate' : 'Keep Active'}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
-          <p className="text-xs text-slate-500">No variants configured yet. Add one below if this product comes in options.</p>
+          <p className="text-xs text-slate-500">No variants configured yet. Generate combinations or add one below.</p>
         )}
+        <div className="grid gap-2 rounded-lg border border-dashed border-slate-300 bg-white p-3 sm:grid-cols-[1fr_1fr_auto]">
+          <Input placeholder="Colours (e.g. Black, Blue, White)" value={genColours} onChange={(e) => setGenColours(e.target.value)} />
+          <Input placeholder="Sizes (e.g. S, M, L)" value={genSizes} onChange={(e) => setGenSizes(e.target.value)} />
+          <Button type="button" onClick={generateRevCombinations}>Generate Combos</Button>
+        </div>
         <div className="grid gap-2 sm:grid-cols-4">
           <Input placeholder="Colour (e.g. Blue)" value={newColour} onChange={(e) => setNewColour(e.target.value)} />
           <Input placeholder="Size (e.g. M)" value={newSize} onChange={(e) => setNewSize(e.target.value)} />
           <Input placeholder="Weight/Vol (e.g. 500ml)" value={newWeight} onChange={(e) => setNewWeight(e.target.value)} />
-          <Button type="button" variant="outline" onClick={addProposedVariant}>Add Variant</Button>
+          <Button type="button" variant="outline" onClick={addProposedVariant}>Add Single</Button>
         </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

@@ -257,6 +257,8 @@ export class CommerceService {
       let unavailableReason: string | undefined;
       if (!product || product.approvalStatus !== 'APPROVED') {
         unavailableReason = 'Product is not currently approved for sale';
+      } else if (listing.variantId && (!variant || variant.isActive === false)) {
+        unavailableReason = 'This product variant is no longer available';
       } else if (!seller || seller.verificationStatus !== 'APPROVED' || seller.accountStatus !== 'ACTIVE') {
         unavailableReason = 'Seller is currently unavailable';
       } else if (listing.listingStatus !== 'ACTIVE') {

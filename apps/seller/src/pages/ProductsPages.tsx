@@ -829,9 +829,11 @@ export function EditProductPage() {
 function ConfigureListingCard({
   productId,
   variants,
+  compact = false,
 }: {
   productId: string;
   variants: WorkspacePayload['variants'];
+  compact?: boolean;
 }) {
   const accessToken = useSellerAuthStore((s) => s.accessToken);
   const qc = useQueryClient();
@@ -895,14 +897,16 @@ function ConfigureListingCard({
   };
 
   return (
-    <Card className="border-amber-300 bg-amber-50/60 space-y-4">
+    <Card className={compact ? 'border-indigo-200 bg-indigo-50/40 space-y-4' : 'border-amber-300 bg-amber-50/60 space-y-4'}>
       <div>
-        <Badge tone="warning">Listing Not Configured</Badge>
+        <Badge tone={compact ? 'info' : 'warning'}>{compact ? 'Set Up Offer' : 'Listing Not Configured'}</Badge>
         <h2 className="mt-2 text-lg font-semibold text-slate-900">
-          Your product is approved. Configure pricing and inventory to start selling.
+          {compact
+            ? 'Configure pricing and inventory for an approved variant.'
+            : 'Your product is approved. Configure pricing and inventory to start selling.'}
         </h2>
         <p className="text-xs text-slate-600">
-          This product was approved before unified creation. Add your SKU, price, and stock below without reapproval or duplicate products.
+          SKU will be assigned automatically when saved. Existing listings and SKUs remain untouched.
         </p>
       </div>
       {errMsg ? <ErrorMessage message={errMsg} /> : null}
@@ -1163,6 +1167,26 @@ function ApprovedCommercialCard({
           );
         })}
       </div>
+      {(() => {
+        const configuredVariantIds = new Set(listings.map((l) => l.variantId).filter((v): v is string => Boolean(v)));
+        const unconfiguredVariants = variants.filter((v) => v.isActive !== false && !configuredVariantIds.has(v._id));
+        if (unconfiguredVariants.length === 0) return null;
+        return (
+          <div className="space-y-3 border-t border-slate-200 pt-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Unconfigured Approved Variants ({unconfiguredVariants.length})</h3>
+              <p className="text-xs text-slate-600">
+                Set up pricing and stock for newly approved variants. SKUs are assigned automatically.
+              </p>
+            </div>
+            <ConfigureListingCard
+              productId={productId}
+              variants={unconfiguredVariants}
+              compact
+            />
+          </div>
+        );
+      })()}
     </Card>
   );
 }

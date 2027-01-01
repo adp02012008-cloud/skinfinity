@@ -51,6 +51,7 @@ import {
   assertValidProductImageIds,
   slugifyProductName,
 } from './seller-rules';
+import { SkuGeneratorService } from './sku-generator.service';
 
 @Injectable()
 export class SellerPortalService {
@@ -69,7 +70,24 @@ export class SellerPortalService {
     @Optional() @InjectModel('FileAsset') private readonly fileAssetModel?: Model<FileAssetDocument>,
     @Optional() @InjectModel('Notification') private readonly notificationModel?: Model<NotificationDocument>,
     @Optional() @InjectModel('ProductRevision') private readonly revisionModel?: Model<ProductRevisionDocument>,
+    @Optional() private readonly skuGenerator?: SkuGeneratorService,
   ) {}
+
+  private async generateBackendSku(params: {
+    categoryName?: string | null;
+    productName?: string | null;
+    colour?: string | null;
+    size?: string | null;
+    weightOrVolume?: string | null;
+  }): Promise<string> {
+    if (!this.skuGenerator) {
+      throw new ServiceUnavailableException({
+        code: ERROR_CODES.DATABASE_UNAVAILABLE,
+        message: 'SKU generator service is unavailable.',
+      });
+    }
+    return this.skuGenerator.generateSku(params);
+  }
 
   private requireModels() {
     if (
@@ -418,9 +436,11 @@ export class SellerPortalService {
   }
 
   async createUnifiedProduct(ctx: SellerRequestContext, dto: CreateUnifiedProductDto) {
-    const { productModel, variantModel, listingModel, inventoryModel, movementModel, notificationModel } = this.requireModels();
+    const { productModel, categoryModel, variantModel, listingModel, inventoryModel, movementModel, notificationModel } = this.requireModels();
     const sellerId = new Types.ObjectId(ctx.sellerId);
     const userId = new Types.ObjectId(ctx.userId);
+    const categoryDoc = await categoryModel.findById(dto.categoryId).select('name').lean();
+    const categoryName = categoryDoc?.name ?? 'General';
 
     const validatedImageIds = assertValidProductImageIds(dto.imageAssetIds);
     const imageIds: Types.ObjectId[] = [];
@@ -436,8 +456,8 @@ export class SellerPortalService {
       });
     }
 
-    // Validate SKUs and pricing BEFORE creating any database record
-    const seenSkus = new Set<string>();
+    // Validate pricing & variant codes BEFORE creating any database record.
+    // SKUs are generated atomically by the backend (never trusted from client input).
     const seenVariantCodes = new Set<string>();
     const preparedVariants: Array<{
       variantCode: string;
@@ -446,7 +466,6 @@ export class SellerPortalService {
       weightOrVolume?: string;
       attributes: Record<string, string | number>;
       imageAssetIds: Types.ObjectId[];
-      sellerSku: string;
       sellingPricePaise: number;
       mrpPaise: number;
       initialStock: number;
@@ -457,13 +476,9 @@ export class SellerPortalService {
 
     if (hasVariations) {
       for (const v of dto.variants!) {
-        const sku = v.sellerSku.trim().toUpperCase();
         const code = v.variantCode.trim().toUpperCase();
-        if (!sku) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Every variant must have a Seller SKU.' });
         if (!code) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Every variant must have a variant code.' });
-        if (seenSkus.has(sku)) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: `Duplicate SKU "${sku}" in request.` });
         if (seenVariantCodes.has(code)) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: `Duplicate variant combination "${code}".` });
-        seenSkus.add(sku);
         seenVariantCodes.add(code);
         assertValidListingPricing(v.sellingPricePaise, v.mrpPaise);
         const initialStock = Math.max(0, Math.floor(v.initialStock ?? 0));
@@ -479,7 +494,6 @@ export class SellerPortalService {
           weightOrVolume: v.weightOrVolume?.trim(),
           attributes: v.attributes ?? {},
           imageAssetIds: vImages,
-          sellerSku: sku,
           sellingPricePaise: v.sellingPricePaise,
           mrpPaise: v.mrpPaise,
           initialStock,
@@ -489,19 +503,7 @@ export class SellerPortalService {
         });
       }
     } else if (dto.simpleOffer) {
-      const sku = dto.simpleOffer.sellerSku.trim().toUpperCase();
-      if (!sku) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Seller SKU is required.' });
-      seenSkus.add(sku);
       assertValidListingPricing(dto.simpleOffer.sellingPricePaise, dto.simpleOffer.mrpPaise);
-    }
-
-    // Check existing SKU collisions for this seller before creating anything
-    const existingSku = await listingModel.findOne({ sellerId, sellerSku: { $in: Array.from(seenSkus) } }).select('sellerSku').lean();
-    if (existingSku) {
-      throw new ConflictException({
-        code: ERROR_CODES.CONFLICT,
-        message: `Seller SKU "${existingSku.sellerSku}" is already used by another listing in your store.`,
-      });
     }
 
     if (dto.submitForApproval) {
@@ -547,11 +549,18 @@ export class SellerPortalService {
           });
           createdVariantIds.push(variant._id);
 
+          const generatedSku = await this.generateBackendSku({
+            categoryName,
+            productName: dto.name,
+            colour: pv.colour,
+            size: pv.size,
+            weightOrVolume: pv.weightOrVolume,
+          });
           const listing = await listingModel.create({
             sellerId,
             productId: product._id,
             variantId: variant._id,
-            sellerSku: pv.sellerSku,
+            sellerSku: generatedSku,
             sellingPricePaise: pv.sellingPricePaise,
             mrpPaise: pv.mrpPaise,
             currency: 'INR',
@@ -588,11 +597,15 @@ export class SellerPortalService {
       } else if (dto.simpleOffer) {
         const initialStock = Math.max(0, Math.floor(dto.simpleOffer.initialStock ?? 0));
         const safetyStock = Math.max(0, Math.floor(dto.simpleOffer.safetyStock ?? 5));
+        const generatedSku = await this.generateBackendSku({
+          categoryName,
+          productName: dto.name,
+        });
         const listing = await listingModel.create({
           sellerId,
           productId: product._id,
           variantId: null,
-          sellerSku: dto.simpleOffer.sellerSku.trim().toUpperCase(),
+          sellerSku: generatedSku,
           sellingPricePaise: dto.simpleOffer.sellingPricePaise,
           mrpPaise: dto.simpleOffer.mrpPaise,
           currency: 'INR',
@@ -711,33 +724,18 @@ export class SellerPortalService {
 
     if (dto.simpleOffer) {
       assertValidListingPricing(dto.simpleOffer.sellingPricePaise, dto.simpleOffer.mrpPaise);
-      const targetSku = dto.simpleOffer.sellerSku?.trim().toUpperCase();
       let listing = dto.simpleOffer.listingId
         ? await listingModel.findOne({ _id: new Types.ObjectId(dto.simpleOffer.listingId), productId: product._id, sellerId })
         : await listingModel.findOne({ productId: product._id, sellerId, variantId: null });
 
-      if (targetSku) {
-        const collision = await listingModel.findOne({
-          sellerId,
-          sellerSku: targetSku,
-          ...(listing ? { _id: { $ne: listing._id } } : {}),
-        }).select('_id').lean();
-        if (collision) {
-          throw new ConflictException({
-            code: ERROR_CODES.CONFLICT,
-            message: `Seller SKU "${targetSku}" is already used by another listing in your store.`,
-          });
-        }
-      }
-
       if (listing) {
+        // SKU is strictly immutable after backend assignment.
         await listingModel.updateOne(
           { _id: listing._id },
           {
             $set: {
               sellingPricePaise: dto.simpleOffer.sellingPricePaise,
               mrpPaise: dto.simpleOffer.mrpPaise,
-              ...(targetSku ? { sellerSku: targetSku } : {}),
               ...(dto.simpleOffer.returnWindowDays !== undefined
                 ? { returnWindowDays: Math.max(0, Math.min(60, Math.floor(dto.simpleOffer.returnWindowDays))) }
                 : {}),
@@ -745,11 +743,17 @@ export class SellerPortalService {
           },
         );
       } else {
+        const { categoryModel } = this.requireModels();
+        const catDoc = await categoryModel.findById(dto.categoryId ?? product.categoryId).select('name').lean();
+        const generatedSku = await this.generateBackendSku({
+          categoryName: catDoc?.name ?? 'General',
+          productName: dto.name ?? product.name,
+        });
         listing = await listingModel.create({
           sellerId,
           productId: product._id,
           variantId: null,
-          sellerSku: targetSku || `${slugifyProductName(dto.name ?? product.name).toUpperCase().slice(0, 8) || 'SKU'}-01`,
+          sellerSku: generatedSku,
           sellingPricePaise: dto.simpleOffer.sellingPricePaise,
           mrpPaise: dto.simpleOffer.mrpPaise,
           currency: 'INR',
@@ -1113,7 +1117,7 @@ export class SellerPortalService {
 
   async createListing(ctx: SellerRequestContext, dto: CreateListingDto) {
     assertValidListingPricing(dto.sellingPricePaise, dto.mrpPaise);
-    const { productModel, listingModel, inventoryModel, movementModel } = this.requireModels();
+    const { productModel, categoryModel, variantModel, listingModel, inventoryModel, movementModel } = this.requireModels();
     const product = await productModel.findById(dto.productId);
     if (!product) {
       throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Master product not found.' });
@@ -1141,11 +1145,23 @@ export class SellerPortalService {
       });
     }
 
+    const [catDoc, varDoc] = await Promise.all([
+      categoryModel.findById(product.categoryId).select('name').lean(),
+      variantOid ? variantModel.findById(variantOid).select('colour size weightOrVolume').lean() : Promise.resolve(null),
+    ]);
+    const generatedSku = await this.generateBackendSku({
+      categoryName: catDoc?.name ?? 'General',
+      productName: product.name,
+      colour: varDoc?.colour,
+      size: varDoc?.size,
+      weightOrVolume: varDoc?.weightOrVolume,
+    });
+
     const listing = await listingModel.create({
       sellerId,
       productId: product._id,
       variantId: variantOid,
-      sellerSku: dto.sellerSku.trim().toUpperCase(),
+      sellerSku: generatedSku,
       sellingPricePaise: dto.sellingPricePaise,
       mrpPaise: dto.mrpPaise,
       currency: 'INR',

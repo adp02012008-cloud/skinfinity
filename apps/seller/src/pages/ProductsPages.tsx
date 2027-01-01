@@ -539,7 +539,6 @@ export function EditProductPage() {
           simpleOffer: !hasVariants
             ? {
                 listingId: simpleListing?._id,
-                sellerSku: sku.trim().toUpperCase(),
                 sellingPricePaise: Math.round(Number(priceInr) * 100),
                 mrpPaise: Math.round(Number(mrpInr) * 100),
                 availableQuantity: Math.max(0, Math.floor(Number(stock || 0))),
@@ -714,7 +713,12 @@ export function EditProductPage() {
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-3">
-            <Input label="Seller SKU" value={sku} disabled={!canEditDirectly} onChange={(e) => { setSku(e.target.value); setDirty(true); }} />
+            <div className="space-y-1">
+              <span className="block text-sm font-medium text-slate-700">Seller SKU (Auto-assigned)</span>
+              <div className="flex h-10 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 font-mono text-xs text-slate-700">
+                {sku || 'SKU will be assigned automatically.'}
+              </div>
+            </div>
             <Input label="MRP (₹)" type="number" min="0" value={mrpInr} disabled={!canEditDirectly} onChange={(e) => { setMrpInr(e.target.value); setDirty(true); }} />
             <Input
               label={`Selling Price (₹)${discountPct(priceInr, mrpInr) > 0 ? ` — ${discountPct(priceInr, mrpInr)}% off` : ''}`}
@@ -771,7 +775,7 @@ export function EditProductPage() {
             <div><span className="text-[11px] uppercase text-slate-500">Images</span><p className="font-semibold">{images.filter((i) => i.status === 'ready').length}/{MAX_PRODUCT_IMAGES}</p></div>
             {!hasVariants ? (
               <>
-                <div><span className="text-[11px] uppercase text-slate-500">SKU</span><p className="font-mono text-xs font-semibold">{sku || '—'}</p></div>
+                <div><span className="text-[11px] uppercase text-slate-500">SKU</span><p className="font-mono text-xs font-semibold">{sku || 'Assigned automatically'}</p></div>
                 <div><span className="text-[11px] uppercase text-slate-500">Price / Stock</span><p className="font-semibold">{priceInr ? `₹${priceInr}` : '—'} · {stock} units</p></div>
               </>
             ) : (
@@ -796,7 +800,6 @@ export function EditProductPage() {
       {isApproved && workspace.listings.length === 0 ? (
         <ConfigureListingCard
           productId={pid}
-          productName={product.name}
           variants={workspace.variants}
         />
       ) : null}
@@ -824,17 +827,13 @@ export function EditProductPage() {
 
 function ConfigureListingCard({
   productId,
-  productName,
   variants,
 }: {
   productId: string;
-  productName: string;
   variants: WorkspacePayload['variants'];
 }) {
   const accessToken = useSellerAuthStore((s) => s.accessToken);
   const qc = useQueryClient();
-  const autoSku = `${productName.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 8) || 'PROD'}-01`;
-  const [sellerSku, setSellerSku] = useState(autoSku);
   const [variantId, setVariantId] = useState(variants[0]?._id ?? '');
   const [mrpInr, setMrpInr] = useState('');
   const [priceInr, setPriceInr] = useState('');
@@ -854,7 +853,6 @@ function ConfigureListingCard({
 
     const mrp = Number(mrpInr);
     const price = Number(priceInr);
-    if (!sellerSku.trim()) return setErrMsg('Enter a unique Seller SKU.');
     if (!Number.isFinite(mrp) || mrp <= 0) return setErrMsg('Enter a valid MRP.');
     if (!Number.isFinite(price) || price <= 0 || price > mrp) {
       return setErrMsg('Selling price must be positive and cannot exceed MRP.');
@@ -867,7 +865,6 @@ function ConfigureListingCard({
         {
           productId,
           variantId: variantId || undefined,
-          sellerSku: sellerSku.trim().toUpperCase(),
           sellingPricePaise: Math.round(price * 100),
           mrpPaise: Math.round(mrp * 100),
           initialStock: Math.max(0, Math.floor(Number(initialStock || 0))),
@@ -912,10 +909,10 @@ function ConfigureListingCard({
       <form onSubmit={handleCreate} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-1">
-            <Input label="Seller SKU" value={sellerSku} onChange={(e) => setSellerSku(e.target.value)} required />
-            <button type="button" onClick={() => setSellerSku(autoSku)} className="text-[11px] font-medium text-indigo-600 hover:underline">
-              Auto-generate ({autoSku})
-            </button>
+            <span className="block text-sm font-medium text-slate-700">Seller SKU</span>
+            <div className="flex h-10 items-center rounded-lg border border-dashed border-slate-300 bg-white px-3 text-xs text-slate-500">
+              SKU will be assigned automatically.
+            </div>
           </div>
           <Input label="MRP (₹)" type="number" min="0" value={mrpInr} onChange={(e) => setMrpInr(e.target.value)} required />
           <Input

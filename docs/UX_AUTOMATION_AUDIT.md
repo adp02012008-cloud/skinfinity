@@ -1,0 +1,67 @@
+# Skinfinity — UX & Automation Audit (Phase 19.8B.5)
+
+**Permanent principle:** *"The system handles complexity. The user performs only necessary actions."*
+
+**Standards document:** [UX_AND_AUTOMATION_STANDARDS.md](UX_AND_AUTOMATION_STANDARDS.md)
+
+## 1. Manual Inputs & Technical Friction Removed
+
+| Area | Before | After (Phase 19.8B.5) |
+| --- | --- | --- |
+| Seller — Add New Product (Simple) | Required manual `Seller SKU` input + `Auto-generate SKU` button | Removed. Displays read-only `"SKU will be assigned automatically."`; server generates globally unique atomic SKU |
+| Seller — Add New Product (Variants) | Editable `Seller SKU` text box in every variant row | Removed. Shows `"Auto-assigned"`; server generates a unique SKU per enabled variant |
+| Seller — Sell Existing Catalogue Product | Required manual `Seller SKU` input | Removed. Displays `"SKU will be assigned automatically."` |
+| Seller — Legacy Product `ConfigureListingCard` | Required manual `Seller SKU` input + `Auto-generate` button | Removed. Displays `"SKU will be assigned automatically."` |
+| Seller — Edit Draft / Rejected Product | Editable `Seller SKU` input | Strictly read-only (`Seller SKU (Auto-assigned)`); `PATCH /seller/products/:id/unified` ignores any client SKU |
+| Seller — Review & Submit Summary | Displayed client-guessed SKU preview | Shows `"Assigned automatically"` before creation |
+| Seller — All Products / Listings / Inventory / Orders | Read-only display | Preserved as read-only, searchable/viewable SKU references |
+
+## 2. Automated Backend Operations
+
+- **Atomic Seller SKU Generation (`SkuGeneratorService`)**:
+  - Uses MongoDB `counters` collection document `{ _id: 'seller_sku_seq' }` with atomic `$inc: { seq: 1 }`, `upsert: true`, `returnDocument: 'after'`.
+  - Produces globally unique, readable, immutable SKUs (`formatReadableSku`) derived from category/variant abbreviations + monotonically increasing sequence number.
+  - Enforced server-side in `createUnifiedProduct` and `createListing`; any client-supplied `sellerSku` is ignored.
+  - `updateUnifiedProduct` preserves existing `sellerSku` values strictly unchanged.
+  - Unit-tested in `apps/api/src/modules/sellers/sellers.spec.ts` (`deriveCategoryCode`, `abbreviateSegment` with Unicode/symbols, simple and variant formatting).
+- **Previous automation already active (Phases 19.7B–19.8B.4)**:
+  - Automatic product-slug generation, category/brand dropdowns (zero raw MongoDB IDs required).
+  - Automatic discount percentage calculation from MRP and Selling Price.
+  - Automatic single-flight `401` token refresh across Buyer, Seller, and Admin (`packages/api-client`).
+  - Automatic status-based Seller login redirect (`resolveSellerLandingPath`).
+  - Seller-scoped `sessionStorage` draft recovery in `UnifiedProductWizard`.
+  - Variant combination generator with category presets and bulk apply.
+  - Automatic safe image slot validation (max 5 unique images, duplicate detection, reference-guarded deletion).
+  - Moderated `ProductRevision` workflow preserving live approved products until Admin approval.
+
+## 3. Read-Only Legacy SKU Compatibility Check (`skinfinity_staging`)
+
+Verified read-only on `skinfinity_staging` (zero records modified):
+
+| Legacy `sellerSku` | Status | Product ID | Variant ID | Collision? |
+| --- | --- | --- | --- | --- |
+| `DE-WB-001` | `DRAFT` | `6b37b3fb2bd0cfbc789a2440` (`Demo Stainless Steel Water Bottle`) | none | No |
+| `JJJJ-01` | `DRAFT` | `6b37b49e2bd0cfbc789a2449` (`jjjj`) | none | No |
+
+- Total `seller_listings`: **2** · Duplicate SKUs: **0**.
+- `counters.seller_sku_seq`: not yet created (auto-initializes atomically on first backend-generated SKU).
+- Existing legacy SKU format (`DE-WB-001`, `JJJJ-01`) cannot collide with the new sequence-based SKU format.
+- `Demo Wireless Headphones` (`6b37674fd0cc091538c8157a`, `APPROVED`, 3 images) remains untouched with `0` listings / `0` inventory for manual seller setup via `ConfigureListingCard`.
+
+## 4. Portal-by-Portal UX Summary
+
+| Portal | Automated / Simplified | Preserved Controls |
+| --- | --- | --- |
+| **Sk infinity (Buyer)** | Auto token refresh, searchable catalogue/categories/brands, variant chips, live price/discount/stock, PIN delivery check | Full manual checkout, address, wishlist, order/return tracking |
+| **Skinfinity Seller Centre** | Auto-assigned immutable SKUs, unified Add/Edit Product Workspace, inline commercial controls (price/MRP/return/activate/stock), status-based login redirect, full revision editor, sticky sidebar | Sellers control price, MRP, stock, thresholds, return window, delivery PIN rules |
+| **Skinfinity Admin Portal** | Auto token refresh, structured seller/product detail review pages, revision diff table (`Current Approved` vs `Proposed Change`), explicit rejection-reason validation, authorized GridFS document review | Explicit audit-logged approve/reject/suspend decisions |
+
+## 5. Honestly Deferred / Open Audit Items (₹0 Budget)
+
+- **`AUD-013`** (Reconciliation / Dead-letter UI polish): Deferred while staging runs free-tier without automated financial settlement traffic.
+- **`AUD-022`**: Email/SMS delivery for self-service password reset & email verification (deferred — no paid email/SMS provider on ₹0 budget).
+- **`AUD-023`**: Application-level KYC encryption at rest + malware/antivirus scanning (real KYC remains blocked on staging).
+- **`AUD-024`**: Marketing & Banners management (honest `AdminDeferredFeaturePage` shown).
+- **`AUD-026`**: Reports & Analytics exports (honest `AdminDeferredFeaturePage` shown).
+- Live Razorpay / Route payments, refunds, and seller payouts remain disabled in staging.
+- Release signing keystores and Google Play Console registration are deferred until Phase 20.

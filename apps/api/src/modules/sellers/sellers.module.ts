@@ -19,6 +19,7 @@ import { SellerServiceabilitySchema } from './schemas/seller-serviceability.sche
 import { SellerContextGuard } from './seller-context.guard';
 import { SellerPortalController } from './seller-portal.controller';
 import { SellerPortalService } from './seller-portal.service';
+import { SkuGeneratorService } from './sku-generator.service';
 
 const hasMongoUri = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim().length > 0);
 
@@ -47,7 +48,7 @@ const hasMongoUri = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.t
       : []),
   ],
   controllers: [SellerPortalController],
-  providers: [SellerContextGuard, SellerPortalService],
-  exports: [SellerPortalService],
+  providers: [SellerContextGuard, SellerPortalService, SkuGeneratorService],
+  exports: [SellerPortalService, SkuGeneratorService],
 })
 export class SellersModule {}

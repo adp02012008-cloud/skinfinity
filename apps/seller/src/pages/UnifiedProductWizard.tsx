@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Package, Plus, Search, Trash2, Wand2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card, ErrorMessage, Input } from '@marketplace/ui';
 import { formatPaiseToInr } from '@marketplace/utilities';
@@ -35,7 +35,6 @@ interface VariantDraftRow {
   size?: string;
   weightOrVolume?: string;
   attributes: Record<string, string>;
-  sellerSku: string;
   mrpInr: string;
   priceInr: string;
   stock: string;
@@ -50,8 +49,8 @@ const PRESETS = [
   { label: 'Home (Colour + Material)', attrs: [{ name: 'Colour', values: 'White, Beige' }, { name: 'Material', values: 'Cotton, Linen' }] },
 ];
 
-function slugSkuPart(s: string): string {
-  return s.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 6) || 'SKU';
+function slugCodePart(s: string): string {
+  return s.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 6) || 'VAR';
 }
 
 function discountPct(priceInr: string, mrpInr: string): number {
@@ -101,7 +100,6 @@ export function UnifiedAddProductPage() {
   const [bulkStock, setBulkStock] = useState('');
 
   // Section 6 — Simple pricing & stock (also reused for "Sell existing")
-  const [simpleSku, setSimpleSku] = useState('');
   const [simpleMrp, setSimpleMrp] = useState('');
   const [simplePrice, setSimplePrice] = useState('');
   const [simpleStock, setSimpleStock] = useState('10');
@@ -168,7 +166,6 @@ export function UnifiedAddProductPage() {
       if (typeof d.brandId === 'string') setBrandId(d.brandId);
       if (typeof d.warranty === 'string') setWarranty(d.warranty);
       if (typeof d.specsText === 'string') setSpecsText(d.specsText);
-      if (typeof d.simpleSku === 'string') setSimpleSku(d.simpleSku);
       if (typeof d.simpleMrp === 'string') setSimpleMrp(d.simpleMrp);
       if (typeof d.simplePrice === 'string') setSimplePrice(d.simplePrice);
       if (typeof d.simpleStock === 'string') setSimpleStock(d.simpleStock);
@@ -192,7 +189,6 @@ export function UnifiedAddProductPage() {
           brandId,
           warranty,
           specsText,
-          simpleSku,
           simpleMrp,
           simplePrice,
           simpleStock,
@@ -213,7 +209,6 @@ export function UnifiedAddProductPage() {
     brandId,
     warranty,
     specsText,
-    simpleSku,
     simpleMrp,
     simplePrice,
     simpleStock,
@@ -239,9 +234,6 @@ export function UnifiedAddProductPage() {
     window.addEventListener('beforeunload', h);
     return () => window.removeEventListener('beforeunload', h);
   }, [dirty]);
-
-  // Auto-suggest SKU when product name changes (only if empty)
-  const suggestedSku = useMemo(() => `${slugSkuPart(name)}-01`, [name]);
 
   const generateCombinations = () => {
     setError(null);
@@ -272,11 +264,10 @@ export function UnifiedAddProductPage() {
       combos = next;
     }
 
-    const base = slugSkuPart(name);
     const rows: VariantDraftRow[] = combos.map((attrs, idx) => {
       const parts = Object.values(attrs);
       const label = parts.join(' / ');
-      const code = parts.map(slugSkuPart).join('-');
+      const code = parts.map(slugCodePart).join('-');
       const colourEntry = Object.entries(attrs).find(([k]) => /colour|color/i.test(k));
       const sizeEntry = Object.entries(attrs).find(([k]) => /size/i.test(k));
       const volEntry = Object.entries(attrs).find(([k]) => /storage|weight|volume|capacity|ram/i.test(k));
@@ -288,7 +279,6 @@ export function UnifiedAddProductPage() {
         size: sizeEntry?.[1],
         weightOrVolume: volEntry?.[1],
         attributes: attrs,
-        sellerSku: `${base}-${code}-${String(idx + 1).padStart(2, '0')}`,
         mrpInr: simpleMrp || '',
         priceInr: simplePrice || '',
         stock: simpleStock || '10',
@@ -321,7 +311,6 @@ export function UnifiedAddProductPage() {
     if (!accessToken || !selectedExisting) return;
     const price = Number(simplePrice);
     const mrp = Number(simpleMrp);
-    if (!simpleSku.trim()) return setError('Enter a unique Seller SKU.');
     if (!Number.isFinite(mrp) || mrp <= 0) return setError('Enter a valid MRP.');
     if (!Number.isFinite(price) || price <= 0 || price > mrp) return setError('Selling price must be positive and cannot exceed MRP.');
 
@@ -333,7 +322,6 @@ export function UnifiedAddProductPage() {
         {
           productId: selectedExisting.id,
           variantId: selectedExistingVariantId || undefined,
-          sellerSku: simpleSku.trim().toUpperCase(),
           sellingPricePaise: Math.round(price * 100),
           mrpPaise: Math.round(mrp * 100),
           initialStock: Math.max(0, Math.floor(Number(simpleStock || 0))),
@@ -381,14 +369,12 @@ export function UnifiedAddProductPage() {
       for (const v of enabledVariants) {
         const p = Number(v.priceInr);
         const m = Number(v.mrpInr);
-        if (!v.sellerSku.trim()) return setError(`Enter a SKU for variant "${v.label}".`);
         if (!Number.isFinite(m) || m <= 0) return setError(`Enter a valid MRP for variant "${v.label}".`);
         if (!Number.isFinite(p) || p <= 0 || p > m) return setError(`Selling price for "${v.label}" cannot exceed MRP.`);
       }
     } else {
       const p = Number(simplePrice);
       const m = Number(simpleMrp);
-      if (!simpleSku.trim() && !suggestedSku) return setError('Enter a Seller SKU.');
       if (!Number.isFinite(m) || m <= 0) return setError('Enter a valid MRP.');
       if (!Number.isFinite(p) || p <= 0 || p > m) return setError('Selling price must be positive and cannot exceed MRP.');
     }
@@ -409,7 +395,6 @@ export function UnifiedAddProductPage() {
           submitForApproval,
           simpleOffer: !hasVariations
             ? {
-                sellerSku: (simpleSku.trim() || suggestedSku).toUpperCase(),
                 sellingPricePaise: Math.round(Number(simplePrice) * 100),
                 mrpPaise: Math.round(Number(simpleMrp) * 100),
                 initialStock: Math.max(0, Math.floor(Number(simpleStock || 0))),
@@ -424,7 +409,6 @@ export function UnifiedAddProductPage() {
                 colour: v.colour,
                 weightOrVolume: v.weightOrVolume,
                 attributes: v.attributes,
-                sellerSku: v.sellerSku.trim().toUpperCase(),
                 sellingPricePaise: Math.round(Number(v.priceInr) * 100),
                 mrpPaise: Math.round(Number(v.mrpInr) * 100),
                 initialStock: Math.max(0, Math.floor(Number(v.stock || 0))),
@@ -521,7 +505,6 @@ export function UnifiedAddProductPage() {
                     onClick={() => {
                       setSelectedExisting(p);
                       setSelectedExistingVariantId(p.variants[0]?.id ?? '');
-                      setSimpleSku(`${slugSkuPart(p.name)}-OFFER`);
                       setDirty(true);
                     }}
                     className={`flex items-center gap-3 rounded-xl border-2 p-3 text-left ${picked ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 hover:bg-slate-50'}`}
@@ -563,12 +546,12 @@ export function UnifiedAddProductPage() {
                     </select>
                   </div>
                 ) : null}
-                <div className="grid gap-3 sm:grid-cols-4">
-                  <Input label="Seller SKU" value={simpleSku} onChange={(e) => setSimpleSku(e.target.value)} required />
+                <div className="grid gap-3 sm:grid-cols-3">
                   <Input label="MRP (₹)" type="number" min="0" value={simpleMrp} onChange={(e) => setSimpleMrp(e.target.value)} required />
                   <Input label="Selling Price (₹)" type="number" min="0" value={simplePrice} onChange={(e) => setSimplePrice(e.target.value)} required />
                   <Input label="Initial Stock" type="number" min="0" value={simpleStock} onChange={(e) => setSimpleStock(e.target.value)} />
                 </div>
+                <p className="text-xs text-slate-500">SKU will be assigned automatically.</p>
                 <div className="flex justify-end">
                   <Button disabled={busy} onClick={handleCreateExistingListing}>
                     {busy ? 'Creating Offer...' : 'Create Offer Listing'}
@@ -747,9 +730,7 @@ export function UnifiedAddProductPage() {
                                 />
                               </td>
                               <td className="px-2 py-2 font-medium text-slate-900">{v.label}</td>
-                              <td className="px-2 py-2">
-                                <input value={v.sellerSku} onChange={(e) => setVariants((prev) => prev.map((r, i) => (i === idx ? { ...r, sellerSku: e.target.value } : r)))} className="w-36 rounded border border-slate-300 px-2 py-1" />
-                              </td>
+                              <td className="px-2 py-2 text-[11px] text-slate-500">Auto-assigned</td>
                               <td className="px-2 py-2">
                                 <input type="number" min="0" value={v.mrpInr} onChange={(e) => setVariants((prev) => prev.map((r, i) => (i === idx ? { ...r, mrpInr: e.target.value } : r)))} className="w-24 rounded border border-slate-300 px-2 py-1" />
                               </td>
@@ -779,14 +760,10 @@ export function UnifiedAddProductPage() {
               /* Section 4 (Simple) — Pricing & Inventory */
               <div className="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-3">
                 <div className="space-y-1">
-                  <Input label="Seller SKU" value={simpleSku} placeholder={suggestedSku} onChange={(e) => { setSimpleSku(e.target.value); setDirty(true); }} />
-                  <button
-                    type="button"
-                    onClick={() => { setSimpleSku(suggestedSku); setDirty(true); }}
-                    className="text-[11px] font-medium text-indigo-600 hover:underline"
-                  >
-                    Auto-generate SKU ({suggestedSku})
-                  </button>
+                  <span className="block text-sm font-medium text-slate-700">Seller SKU</span>
+                  <div className="flex h-10 items-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 text-xs text-slate-500">
+                    SKU will be assigned automatically.
+                  </div>
                 </div>
                 <Input label="MRP (₹)" type="number" min="0" value={simpleMrp} onChange={(e) => { setSimpleMrp(e.target.value); setDirty(true); }} required />
                 <Input label={`Selling Price (₹)${discountPct(simplePrice, simpleMrp) > 0 ? ` — ${discountPct(simplePrice, simpleMrp)}% off` : ''}`} type="number" min="0" value={simplePrice} onChange={(e) => { setSimplePrice(e.target.value); setDirty(true); }} required />
@@ -827,7 +804,7 @@ export function UnifiedAddProductPage() {
               <div><span className="text-[11px] uppercase text-slate-500">Return Window</span><p className="font-semibold text-slate-900">{returnWindowDays || '7'} days</p></div>
               {!hasVariations ? (
                 <>
-                  <div><span className="text-[11px] uppercase text-slate-500">SKU</span><p className="font-mono text-xs font-semibold text-slate-900">{(simpleSku.trim() || suggestedSku).toUpperCase()}</p></div>
+                  <div><span className="text-[11px] uppercase text-slate-500">SKU</span><p className="text-xs font-medium text-slate-600">Assigned automatically</p></div>
                   <div><span className="text-[11px] uppercase text-slate-500">MRP</span><p className="font-semibold text-slate-900">{simpleMrp ? `₹${simpleMrp}` : '—'}</p></div>
                   <div><span className="text-[11px] uppercase text-slate-500">Selling Price</span><p className="font-semibold text-slate-900">{simplePrice ? `₹${simplePrice}` : '—'}{discountPct(simplePrice, simpleMrp) > 0 ? ` (${discountPct(simplePrice, simpleMrp)}% off)` : ''}</p></div>
                   <div><span className="text-[11px] uppercase text-slate-500">Initial Stock</span><p className="font-semibold text-slate-900">{simpleStock || '0'} units</p></div>

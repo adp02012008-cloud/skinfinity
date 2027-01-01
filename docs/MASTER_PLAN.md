@@ -21,3 +21,8 @@
 19. Phase 19 — Android Application Conversion (Capacitor)
 20. Phase 20 — Google Play Store Publication
 21. Phase 21 — Production Readiness and Future Scaling
+
+## Permanent Development Standards
+
+- [UX & Automation Standards](UX_AND_AUTOMATION_STANDARDS.md) — mandatory principle: *"The system handles complexity. The user performs only necessary actions."*
+- [UX & Automation Audit (Phase 19.8B.5)](UX_AUTOMATION_AUDIT.md) — audit of removed manual inputs, automated backend SKU generation, legacy compatibility check, and deferred items.

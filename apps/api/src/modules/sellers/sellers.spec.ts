@@ -8,6 +8,7 @@ import {
   assertValidSellerSlug,
   slugifyProductName,
 } from './seller-rules';
+import { abbreviateSegment, deriveCategoryCode, formatReadableSku } from './sku-generator.service';
 
 describe('Phase 7 seller business rules', () => {
   it('validates storefront slugs and blocks reserved platform names', () => {
@@ -56,5 +57,32 @@ describe('Phase 7 seller business rules', () => {
     expect(assertValidProductImageIds(ids)).toEqual(ids);
     expect(() => assertValidProductImageIds([...ids, 'id6'])).toThrow(BadRequestException);
     expect(() => assertValidProductImageIds(['id1', 'id2', 'id1'])).toThrow(BadRequestException);
+  });
+
+  it('generates clean, readable, globally unique backend SKUs (Phase 19.8B.5)', () => {
+    expect(deriveCategoryCode('Electronics')).toBe('ELE');
+    expect(deriveCategoryCode('Home & Kitchen')).toBe('HOM');
+    expect(deriveCategoryCode('Custom Gadgetry')).toBe('CG');
+    expect(abbreviateSegment('Café Latte!! 2027', 3)).toBe('CL2');
+    expect(
+      formatReadableSku({ categoryName: 'Electronics', productName: 'Wireless Headphones', sequence: 1 }),
+    ).toBe('ELE-WH-00001');
+    expect(
+      formatReadableSku({
+        categoryName: 'Fashion',
+        productName: 'Cotton T-Shirt',
+        colour: 'Black',
+        size: 'M',
+        sequence: 42,
+      }),
+    ).toBe('FAS-CTS-BLA-M-00042');
+    expect(
+      formatReadableSku({
+        categoryName: 'Home & Kitchen',
+        productName: 'Water Bottle',
+        weightOrVolume: '750ml',
+        sequence: 7,
+      }),
+    ).toBe('HOM-WB-750ML-00007');
   });
 });

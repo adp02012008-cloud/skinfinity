@@ -509,3 +509,24 @@
 - **Verification**: Full monorepo `build`, `typecheck`, `lint`, `test`, and Seller Android debug APK rebuild.
 - **Manual Render deploy required**: **No** (Seller frontend only; Vercel auto-deploys from `main`).
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.8B.5 — Automatic Seller SKUs, UX & Automation Standards (Completed)
+
+- **Permanent standards & audit**:
+  - Created [UX_AND_AUTOMATION_STANDARDS.md](UX_AND_AUTOMATION_STANDARDS.md) and [UX_AUTOMATION_AUDIT.md](UX_AUTOMATION_AUDIT.md).
+  - Referenced both from [MASTER_PLAN.md](MASTER_PLAN.md).
+- **Atomic backend SKU generation (`apps/api/src/modules/sellers/`)**:
+  - Added `SkuGeneratorService` using MongoDB `counters` collection (`_id: 'seller_sku_seq'`, atomic `$inc: { seq: 1 }`, `upsert: true`, `returnDocument: 'after'`).
+  - Registered & exported in `SellersModule`; injected into `SellerPortalService`.
+  - `createUnifiedProduct` and `createListing` now **always** generate SKUs server-side (ignoring any client-supplied `sellerSku`); `updateUnifiedProduct` keeps existing `sellerSku` strictly immutable.
+  - Made `sellerSku` optional on `CreateListingDto`, `CreateUnifiedProductDto.simpleOffer`, and `CreateUnifiedProductDto.variants`.
+  - Added unit tests in `sellers.spec.ts` (`deriveCategoryCode`, `abbreviateSegment` with Unicode/symbols, simple & variant formatting).
+- **Seller UI cleanup (`apps/seller/src/pages/`)**:
+  - `UnifiedProductWizard.tsx`: Removed all manual `Seller SKU` inputs, `Auto-generate SKU` button, `simpleSku` state/draft key, and `sellerSku` from submit payloads; displays `"SKU will be assigned automatically."` / `"Auto-assigned"`.
+  - `ProductsPages.tsx`: Removed manual SKU input & `Auto-generate` button from `ConfigureListingCard`; made `Seller SKU` strictly read-only in `EditProductPage`; omitted `sellerSku` from `PATCH /seller/products/:id/unified` and `POST /seller/listings` payloads.
+  - Confirmed zero remaining manual SKU inputs or `Auto-generate` buttons anywhere in `apps/seller/src`.
+- **Read-only staging check (`skinfinity_staging`)**:
+  - Verified 2 existing listings (`DE-WB-001`, `JJJJ-01`), **0** duplicates, `counters.seller_sku_seq` not yet created (auto-initializes on first backend-generated SKU).
+- **Manual Render deploy required**: **Yes** — deploy latest commit on Render (`skinfinity-api-staging`) for `SkuGeneratorService` and previous Phase 19.8B.3/19.8B.4 backend changes (`autoDeploy: false`).
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

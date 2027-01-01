@@ -466,6 +466,38 @@ export class AdminService {
     const { productModel, fileAssetModel } = this.requireModels();
     const rev = await this.revisionModel.findById(revisionId);
     if (!rev) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Revision not found.' });
+    const product = await productModel.findById(rev.productId).lean();
+    if (!product) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Associated product not found.' });
+
+    const proposed = rev.proposedChanges ?? {};
+    let validatedImageIds: Types.ObjectId[] | undefined;
+    if (proposed.imageAssetIds !== undefined) {
+      validatedImageIds = proposed.imageAssetIds.map((id) => new Types.ObjectId(id));
+      if (validatedImageIds.length > 0) {
+        const existingProductImgSet = new Set((product.imageAssetIds ?? []).map((id) => id.toString()));
+        const assets = await fileAssetModel.find({ _id: { $in: validatedImageIds } }).lean();
+        if (assets.length !== validatedImageIds.length) {
+          throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'One or more proposed images could not be found.' });
+        }
+        for (const asset of assets) {
+          if (asset.status !== 'READY' || !IMAGE_CATEGORIES.includes(asset.category)) {
+            throw new BadRequestException({
+              code: ERROR_CODES.VALIDATION_ERROR,
+              message: 'Proposed revision images must be ready product images (private documents are forbidden).',
+            });
+          }
+          const isExistingOnProduct = existingProductImgSet.has(asset._id.toString());
+          const isOwnedByRequester = asset.sellerId && asset.sellerId.toString() === rev.requestedBySellerId.toString();
+          if (!isExistingOnProduct && !isOwnedByRequester) {
+            throw new BadRequestException({
+              code: ERROR_CODES.FORBIDDEN,
+              message: 'Cross-seller or unauthorized image reference detected in revision.',
+            });
+          }
+        }
+      }
+    }
+
     // Atomic state guard prevents stale/concurrent double-approval of the same revision.
     const claimed = await this.revisionModel.findOneAndUpdate(
       { _id: revisionId, status: 'PENDING_APPROVAL' },
@@ -475,36 +507,45 @@ export class AdminService {
     if (!claimed) {
       throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Revision was already reviewed by another administrator.' });
     }
-    const proposed = rev.proposedChanges ?? {};
-    const update: Record<string, unknown> = {};
-    const unset: Record<string, 1> = {};
-    if (proposed.name !== undefined) update.name = proposed.name;
-    if (proposed.shortDescription !== undefined) update.shortDescription = proposed.shortDescription;
-    if (proposed.description !== undefined) update.description = proposed.description;
-    if (proposed.categoryId !== undefined) update.categoryId = new Types.ObjectId(proposed.categoryId);
-    if (proposed.brandId !== undefined) {
-      if (proposed.brandId) update.brandId = new Types.ObjectId(proposed.brandId);
-      else unset.brandId = 1;
-    }
-    if (proposed.attributes !== undefined) update.attributes = proposed.attributes;
-    if (proposed.seoTitle !== undefined) update.seoTitle = proposed.seoTitle;
-    if (proposed.seoDescription !== undefined) update.seoDescription = proposed.seoDescription;
-    if (proposed.imageAssetIds !== undefined) {
-      const nextImgIds = proposed.imageAssetIds.map((id) => new Types.ObjectId(id));
-      update.imageAssetIds = nextImgIds;
-      if (nextImgIds.length > 0) {
-        await fileAssetModel.updateMany(
-          { _id: { $in: nextImgIds }, status: 'READY', category: { $in: IMAGE_CATEGORIES } },
-          { $set: { accessLevel: 'PUBLIC' } },
-        );
+
+    try {
+      const update: Record<string, unknown> = {};
+      const unset: Record<string, 1> = {};
+      if (proposed.name !== undefined) update.name = proposed.name;
+      if (proposed.shortDescription !== undefined) update.shortDescription = proposed.shortDescription;
+      if (proposed.description !== undefined) update.description = proposed.description;
+      if (proposed.categoryId !== undefined) update.categoryId = new Types.ObjectId(proposed.categoryId);
+      if (proposed.brandId !== undefined) {
+        if (proposed.brandId) update.brandId = new Types.ObjectId(proposed.brandId);
+        else unset.brandId = 1;
       }
+      if (proposed.attributes !== undefined) update.attributes = proposed.attributes;
+      if (proposed.seoTitle !== undefined) update.seoTitle = proposed.seoTitle;
+      if (proposed.seoDescription !== undefined) update.seoDescription = proposed.seoDescription;
+      if (validatedImageIds !== undefined) {
+        update.imageAssetIds = validatedImageIds;
+        if (validatedImageIds.length > 0) {
+          await fileAssetModel.updateMany(
+            { _id: { $in: validatedImageIds }, status: 'READY', category: { $in: IMAGE_CATEGORIES } },
+            { $set: { accessLevel: 'PUBLIC' } },
+          );
+        }
+      }
+      const updateDoc: Record<string, unknown> = {};
+      if (Object.keys(update).length) updateDoc.$set = update;
+      if (Object.keys(unset).length) updateDoc.$unset = unset;
+      if (Object.keys(updateDoc).length) {
+        await productModel.findByIdAndUpdate(rev.productId, updateDoc);
+      }
+    } catch (err) {
+      // Roll back the claimed state so a failed approval never stays incorrectly APPROVED.
+      await this.revisionModel.updateOne(
+        { _id: revisionId, status: 'APPROVED' },
+        { $set: { status: 'PENDING_APPROVAL' }, $unset: { reviewedBy: 1, reviewedAt: 1 } },
+      );
+      throw err;
     }
-    const updateDoc: Record<string, unknown> = {};
-    if (Object.keys(update).length) updateDoc.$set = update;
-    if (Object.keys(unset).length) updateDoc.$unset = unset;
-    if (Object.keys(updateDoc).length) {
-      await productModel.findByIdAndUpdate(rev.productId, updateDoc);
-    }
+
     await this.logAudit(actor, 'PRODUCT_REVISION_APPROVED', 'product_revisions', revisionId.toString(), {
       productId: rev.productId.toString(),
     });

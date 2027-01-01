@@ -12,9 +12,11 @@ import {
   CreateBrandDto,
   CreateCategoryDto,
   CreateCommissionRuleDto,
+  CreatePromotionDto,
   ReasonDto,
   UpdateBrandDto,
   UpdateCategoryDto,
+  UpdatePromotionDto,
   UpdateSettingDto,
 } from './dto/admin.dto';
 
@@ -361,5 +363,33 @@ export class AdminController {
   async listAuditLogs(@Query('page') page?: string, @Query('limit') limit?: string) {
     const res = await this.service.listAuditLogs(Number(page) || 1, Number(limit) || 30);
     return { success: true, data: res.items, meta: res.meta };
+  }
+
+  @RequirePermissions('settings.manage')
+  @Get('promotions')
+  async listPromotions() {
+    return { success: true, data: await this.service.listPromotions() };
+  }
+
+  @RequirePermissions('settings.manage')
+  @Post('promotions')
+  async createPromotion(@CurrentUser() actor: AuthContext, @Body() dto: CreatePromotionDto) {
+    return { success: true, data: await this.service.createPromotion(actor, dto) };
+  }
+
+  @RequirePermissions('settings.manage')
+  @Patch('promotions/:id')
+  async updatePromotion(
+    @CurrentUser() actor: AuthContext,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Body() dto: UpdatePromotionDto,
+  ) {
+    return { success: true, data: await this.service.updatePromotion(actor, id, dto) };
+  }
+
+  @RequirePermissions('settings.manage')
+  @Delete('promotions/:id')
+  async deletePromotion(@CurrentUser() actor: AuthContext, @Param('id', ParseObjectIdPipe) id: Types.ObjectId) {
+    return { success: true, data: await this.service.deletePromotion(actor, id) };
   }
 }

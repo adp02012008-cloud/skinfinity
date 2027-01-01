@@ -13,6 +13,7 @@ import { CommissionRuleSchema } from '../finance/schemas/commission-rule.schema'
 import { InventoryMovementSchema } from '../inventory/schemas/inventory-movement.schema';
 import { InventorySchema } from '../inventory/schemas/inventory.schema';
 import { NotificationSchema } from '../notifications/schemas/notification.schema';
+import { PromotionSchema } from '../promotions/schemas/promotion.schema';
 import { SellerVerificationDocSchema } from '../sellers/schemas/seller-document.schema';
 import { SellerSchema } from '../sellers/schemas/seller.schema';
 import { SettingSchema } from '../settings/schemas/setting.schema';
@@ -54,6 +55,7 @@ const hasMongoUri = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.t
             { name: 'FileAsset', schema: FileAssetSchema, collection: COLLECTIONS.FILE_ASSETS },
             { name: 'AuditLog', schema: AuditLogSchema, collection: COLLECTIONS.AUDIT_LOGS },
             { name: 'Notification', schema: NotificationSchema, collection: COLLECTIONS.NOTIFICATIONS },
+            { name: 'Promotion', schema: PromotionSchema, collection: COLLECTIONS.PROMOTIONS },
           ]),
         ]
       : []),

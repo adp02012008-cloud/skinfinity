@@ -23,6 +23,7 @@ import type { CommissionRuleDocument } from '../finance/schemas/commission-rule.
 import type { InventoryMovementDocument } from '../inventory/schemas/inventory-movement.schema';
 import type { InventoryDocument } from '../inventory/schemas/inventory.schema';
 import type { NotificationDocument } from '../notifications/schemas/notification.schema';
+import type { PromotionDocument } from '../promotions/schemas/promotion.schema';
 import type { SellerKycDocument } from '../sellers/schemas/seller-document.schema';
 import type { SellerDocument } from '../sellers/schemas/seller.schema';
 import type { SettingDocument } from '../settings/schemas/setting.schema';
@@ -44,8 +45,10 @@ import type {
   CreateBrandDto,
   CreateCategoryDto,
   CreateCommissionRuleDto,
+  CreatePromotionDto,
   UpdateBrandDto,
   UpdateCategoryDto,
+  UpdatePromotionDto,
   UpdateSettingDto,
 } from './dto/admin.dto';
 
@@ -72,6 +75,7 @@ export class AdminService {
     @Optional() private readonly storageService?: StorageService,
     @Optional() @InjectModel('ProductVariant') private readonly variantModel?: Model<ProductVariantDocument>,
     @Optional() @InjectModel('ProductRevision') private readonly revisionModel?: Model<ProductRevisionDocument>,
+    @Optional() @InjectModel('Promotion') private readonly promotionModel?: Model<PromotionDocument>,
   ) {}
 
   private requireModels() {
@@ -803,5 +807,102 @@ export class AdminService {
       auditModel.countDocuments(),
     ]);
     return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
+  }
+
+  async listPromotions() {
+    if (!this.promotionModel) {
+      throw new ServiceUnavailableException({ code: ERROR_CODES.DATABASE_UNAVAILABLE, message: 'Promotions model unavailable.' });
+    }
+    return this.promotionModel.find().sort({ displayOrder: 1, createdAt: -1 }).lean();
+  }
+
+  async createPromotion(actor: AuthContext, dto: CreatePromotionDto) {
+    if (!this.promotionModel || !this.fileAssetModel) {
+      throw new ServiceUnavailableException({ code: ERROR_CODES.DATABASE_UNAVAILABLE, message: 'Promotions model unavailable.' });
+    }
+    const startsAt = new Date(dto.startsAt);
+    const endsAt = new Date(dto.endsAt);
+    if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) {
+      throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'End date must be after start date.' });
+    }
+    let bannerImageAssetId: Types.ObjectId | null = null;
+    if (dto.bannerImageAssetId) {
+      const asset = await this.fileAssetModel.findById(new Types.ObjectId(dto.bannerImageAssetId));
+      if (!asset || asset.status !== 'READY') {
+        throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Uploaded banner image is invalid or not ready.' });
+      }
+      bannerImageAssetId = asset._id;
+      if (dto.isActive !== false && asset.accessLevel !== 'PUBLIC') {
+        await this.fileAssetModel.updateOne({ _id: asset._id }, { $set: { accessLevel: 'PUBLIC' } });
+      }
+    }
+    const created = await this.promotionModel.create({
+      name: dto.name.trim(),
+      description: dto.description?.trim(),
+      promotionType: dto.promotionType,
+      bannerImageAssetId,
+      ctaLabel: dto.ctaLabel?.trim() || 'Shop Now',
+      displayOrder: dto.displayOrder ?? 0,
+      eligibleCategoryIds: (dto.eligibleCategoryIds ?? []).map((id) => new Types.ObjectId(id)),
+      eligibleProductIds: (dto.eligibleProductIds ?? []).map((id) => new Types.ObjectId(id)),
+      startsAt,
+      endsAt,
+      isActive: dto.isActive ?? true,
+    });
+    await this.logAudit(actor, 'PROMOTION_CREATED', 'promotions', created._id.toString());
+    return created;
+  }
+
+  async updatePromotion(actor: AuthContext, id: Types.ObjectId, dto: UpdatePromotionDto) {
+    if (!this.promotionModel || !this.fileAssetModel) {
+      throw new ServiceUnavailableException({ code: ERROR_CODES.DATABASE_UNAVAILABLE, message: 'Promotions model unavailable.' });
+    }
+    const existing = await this.promotionModel.findById(id);
+    if (!existing) {
+      throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Banner/promotion not found.' });
+    }
+    const nextStarts = dto.startsAt ? new Date(dto.startsAt) : existing.startsAt;
+    const nextEnds = dto.endsAt ? new Date(dto.endsAt) : existing.endsAt;
+    if (nextEnds <= nextStarts) {
+      throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'End date must be after start date.' });
+    }
+    const set: Record<string, unknown> = { startsAt: nextStarts, endsAt: nextEnds };
+    if (dto.name !== undefined) set.name = dto.name.trim();
+    if (dto.description !== undefined) set.description = dto.description.trim();
+    if (dto.promotionType !== undefined) set.promotionType = dto.promotionType;
+    if (dto.ctaLabel !== undefined) set.ctaLabel = dto.ctaLabel.trim();
+    if (dto.displayOrder !== undefined) set.displayOrder = dto.displayOrder;
+    if (dto.isActive !== undefined) set.isActive = dto.isActive;
+    if (dto.eligibleCategoryIds !== undefined) set.eligibleCategoryIds = dto.eligibleCategoryIds.map((x) => new Types.ObjectId(x));
+    if (dto.eligibleProductIds !== undefined) set.eligibleProductIds = dto.eligibleProductIds.map((x) => new Types.ObjectId(x));
+    if (dto.bannerImageAssetId !== undefined) {
+      if (dto.bannerImageAssetId === null) {
+        set.bannerImageAssetId = null;
+      } else {
+        const asset = await this.fileAssetModel.findById(new Types.ObjectId(dto.bannerImageAssetId));
+        if (!asset || asset.status !== 'READY') {
+          throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Uploaded banner image is invalid or not ready.' });
+        }
+        set.bannerImageAssetId = asset._id;
+        if ((dto.isActive ?? existing.isActive) && asset.accessLevel !== 'PUBLIC') {
+          await this.fileAssetModel.updateOne({ _id: asset._id }, { $set: { accessLevel: 'PUBLIC' } });
+        }
+      }
+    }
+    const updated = await this.promotionModel.findByIdAndUpdate(id, { $set: set }, { new: true });
+    await this.logAudit(actor, 'PROMOTION_UPDATED', 'promotions', id.toString());
+    return updated;
+  }
+
+  async deletePromotion(actor: AuthContext, id: Types.ObjectId) {
+    if (!this.promotionModel) {
+      throw new ServiceUnavailableException({ code: ERROR_CODES.DATABASE_UNAVAILABLE, message: 'Promotions model unavailable.' });
+    }
+    const deleted = await this.promotionModel.findByIdAndDelete(id);
+    if (!deleted) {
+      throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Banner/promotion not found.' });
+    }
+    await this.logAudit(actor, 'PROMOTION_DELETED', 'promotions', id.toString());
+    return { deleted: true };
   }
 }

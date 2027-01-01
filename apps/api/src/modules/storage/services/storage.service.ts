@@ -283,6 +283,7 @@ export class StorageService {
         { name: 'shipments', filter: { deliveryProofAssetId: assetId } },
         { name: 'support_messages', filter: { attachmentAssetIds: assetId } },
         { name: 'users', filter: { profileImageAssetId: assetId } },
+        { name: 'promotions', filter: { bannerImageAssetId: assetId } },
       ];
       if (db?.collection) {
         for (const check of collectionChecks) {

@@ -18,6 +18,7 @@ const AdminPaymentsPage = lazy(() => import('../pages/FinancePages').then((m) =>
 const AdminReconciliationPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.AdminReconciliationPage })));
 const AdminRefundsPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.AdminRefundsPage })));
 const AdminSettlementsPage = lazy(() => import('../pages/FinancePages').then((m) => ({ default: m.AdminSettlementsPage })));
+const AdminMarketingBannersPage = lazy(() => import('../pages/MarketingBannersPage').then((m) => ({ default: m.AdminMarketingBannersPage })));
 const AdminReportsPage = lazy(() => import('../pages/ReportsPage').then((m) => ({ default: m.AdminReportsPage })));
 const AdminNotificationsPage = lazy(() => import('../pages/NotificationsPage').then((m) => ({ default: m.AdminNotificationsPage })));
 const AdminOrderDetailPage = lazy(() => import('../pages/OrdersPages').then((m) => ({ default: m.AdminOrderDetailPage })));
@@ -29,7 +30,6 @@ const AdminSupportPage = lazy(() => import('../pages/ReturnsSupportPages').then(
 const AdminStoragePage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminStoragePage })));
 const AdminAdministratorsPage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminAdministratorsPage })));
 const AdminAuditLogsPage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminAuditLogsPage })));
-const AdminDeferredFeaturePage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminDeferredFeaturePage })));
 const AdminSettingsPage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminSettingsPage })));
 const AdminSystemJobsPage = lazy(() => import('../pages/SystemJobsPage').then((m) => ({ default: m.AdminSystemJobsPage })));
 const AdminDashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.AdminDashboardPage })));
@@ -70,7 +70,7 @@ export const router = createBrowserRouter([
       { path: 'finance/settlements', element: <ProtectedAdminRoute><AdminSettlementsPage /></ProtectedAdminRoute> },
       { path: 'finance/refunds', element: <ProtectedAdminRoute><AdminRefundsPage /></ProtectedAdminRoute> },
       { path: 'finance/reconciliation', element: <ProtectedAdminRoute><AdminReconciliationPage /></ProtectedAdminRoute> },
-      { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminDeferredFeaturePage title="Marketing & Banners" description="Promotional banner CMS management for Sk infinity." /></ProtectedAdminRoute> },
+      { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminMarketingBannersPage /></ProtectedAdminRoute> },
       { path: 'reports', element: <ProtectedAdminRoute><AdminReportsPage /></ProtectedAdminRoute> },
       { path: 'storage', element: <ProtectedAdminRoute><AdminStoragePage /></ProtectedAdminRoute> },
       { path: 'administrators', element: <ProtectedAdminRoute><AdminAdministratorsPage /></ProtectedAdminRoute> },

@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEnum,
@@ -203,4 +204,130 @@ export class UpdateSettingDto {
   @IsString()
   @MaxLength(400)
   description?: string;
+}
+
+export class CreatePromotionDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(140)
+  name: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  description?: string;
+
+  @ApiProperty({ enum: ['BANNER', 'FLASH_DEAL', 'CATEGORY_SALE', 'SELLER_CAMPAIGN'] })
+  @IsEnum(['BANNER', 'FLASH_DEAL', 'CATEGORY_SALE', 'SELLER_CAMPAIGN'])
+  promotionType: 'BANNER' | 'FLASH_DEAL' | 'CATEGORY_SALE' | 'SELLER_CAMPAIGN';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  bannerImageAssetId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  ctaLabel?: string;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  displayOrder?: number;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsMongoId({ each: true })
+  eligibleCategoryIds?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsMongoId({ each: true })
+  eligibleProductIds?: string[];
+
+  @ApiProperty()
+  @IsDateString()
+  startsAt: string;
+
+  @ApiProperty()
+  @IsDateString()
+  endsAt: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class UpdatePromotionDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(140)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  description?: string;
+
+  @ApiPropertyOptional({ enum: ['BANNER', 'FLASH_DEAL', 'CATEGORY_SALE', 'SELLER_CAMPAIGN'] })
+  @IsOptional()
+  @IsEnum(['BANNER', 'FLASH_DEAL', 'CATEGORY_SALE', 'SELLER_CAMPAIGN'])
+  promotionType?: 'BANNER' | 'FLASH_DEAL' | 'CATEGORY_SALE' | 'SELLER_CAMPAIGN';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  bannerImageAssetId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  ctaLabel?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  displayOrder?: number;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsMongoId({ each: true })
+  eligibleCategoryIds?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsMongoId({ each: true })
+  eligibleProductIds?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  startsAt?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  endsAt?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
 }

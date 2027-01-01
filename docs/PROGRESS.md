@@ -530,3 +530,18 @@
   - Verified 2 existing listings (`DE-WB-001`, `JJJJ-01`), **0** duplicates, `counters.seller_sku_seq` not yet created (auto-initializes on first backend-generated SKU).
 - **Manual Render deploy required**: **Yes** — deploy latest commit on Render (`skinfinity-api-staging`) for `SkuGeneratorService` and previous Phase 19.8B.3/19.8B.4 backend changes (`autoDeploy: false`).
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.8B.5 Continuation — Global DB Indexes, Admin Operational Suite & Marketing Banners CMS (Completed)
+
+- **Database integrity (`skinfinity_staging`, non-destructive `createIndexes()` only)**:
+  - Applied all missing schema indexes across **15/15 existing collections** (`0` failures, `0` dropped indexes, `0` modified records).
+  - Added global unique SKU index (`uq_listing_global_sku`) and duplicate-offer unique partial index (`uq_listing_seller_product_variant_nonarchived`) on `seller_listings`.
+  - Verified on isolated `skinfinity_test`: 25 concurrent atomic sequence increments, cross-seller duplicate SKU `E11000`, duplicate offer `E11000`, and multi-seller distinct SKU allowed.
+  - Verified sequence growth beyond `99,999` (`ELE-PB-100000`) and `withGeneratedSkuRetry` recovery in `sellers.spec.ts`.
+- **Admin free-infrastructure operational pages (zero `AdminDeferredFeaturePage` routes left)**:
+  - `AdminReconciliationPage` (`/finance/reconciliation`), Dead-Letter Jobs mode (`/system/dead-letter`), `AdminReportsPage` (`/reports` with CSV export).
+  - Real MongoDB + GridFS **Marketing & Banners CMS** (`AdminMarketingBannersPage`, `GET/POST/PATCH/DELETE /admin/promotions`, `StorageService.isAssetReferenced` guard for `promotions.bannerImageAssetId`, live Buyer `HomePage` rendering).
+- **Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (`15/15` API suites, **81/81** tests), `pnpm audit --prod` **0 vulnerabilities**, both Buyer & Seller Android debug APKs rebuilt.
+- **Honest remaining follow-ups**: Variant-level image revision editing inside `RevisionRequestCard`, full 30-flow authenticated Playwright suite, physical Android device reinstall, and ₹0-deferred commercial blockers (`AUD-022` email/SMS, `AUD-023` KYC encryption/malware scan, live payments/payouts).
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

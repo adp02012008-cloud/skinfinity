@@ -25,11 +25,21 @@ interface ProductItem {
   inStock?: boolean;
 }
 
+interface PromotionBannerItem {
+  _id: string;
+  name: string;
+  description?: string;
+  promotionType?: string;
+  bannerImageAssetId?: string | null;
+  ctaLabel?: string;
+}
+
 interface HomepageData {
   categories?: CategoryItem[];
   newArrivals?: ProductItem[];
   featuredProducts?: ProductItem[];
   brands?: Array<{ id: string; name: string; slug: string }>;
+  promotions?: PromotionBannerItem[];
 }
 
 function resolveHomeImageUrl(product: ProductItem): string | null {
@@ -54,6 +64,8 @@ export function HomePage() {
 
   const categories = data?.data?.categories ?? [];
   const products = data?.data?.newArrivals ?? data?.data?.featuredProducts ?? [];
+  const promotions = data?.data?.promotions ?? [];
+  const apiOrigin = appConfig.apiBaseUrl.replace(/\/api\/v1\/?$/, '');
 
   return (
     <div className="space-y-6 pb-8">
@@ -88,6 +100,32 @@ export function HomePage() {
           </Link>
         </div>
       </Card>
+
+      {promotions.length > 0 ? (
+        <section className="grid gap-4 md:grid-cols-2">
+          {promotions.slice(0, 4).map((promo) => (
+            <Card key={promo._id} className="overflow-hidden p-0">
+              {promo.bannerImageAssetId ? (
+                <img
+                  src={`${apiOrigin}/api/v1/files/public/${promo.bannerImageAssetId}`}
+                  alt={promo.name}
+                  className="h-36 w-full object-cover"
+                  loading="lazy"
+                />
+              ) : null}
+              <div className="flex items-center justify-between gap-3 p-4">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">{promo.name}</h3>
+                  {promo.description ? <p className="mt-0.5 text-xs text-slate-600">{promo.description}</p> : null}
+                </div>
+                <Link to="/offers">
+                  <Button size="sm" variant="outline">{promo.ctaLabel || 'Shop Now'}</Button>
+                </Link>
+              </div>
+            </Card>
+          ))}
+        </section>
+      ) : null}
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">

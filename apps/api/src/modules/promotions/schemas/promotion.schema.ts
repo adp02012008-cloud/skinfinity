@@ -24,6 +24,15 @@ export class Promotion {
   @Prop({ type: [Types.ObjectId], ref: 'Seller', default: [] })
   eligibleSellerIds: Types.ObjectId[];
 
+  @Prop({ type: Types.ObjectId, ref: 'FileAsset', default: null })
+  bannerImageAssetId?: Types.ObjectId | null;
+
+  @Prop({ trim: true, maxlength: 60 })
+  ctaLabel?: string;
+
+  @Prop({ type: Number, default: 0, min: 0, max: 1000 })
+  displayOrder?: number;
+
   @Prop({ required: true })
   startsAt: Date;
 
@@ -36,3 +45,4 @@ export class Promotion {
 
 export const PromotionSchema = SchemaFactory.createForClass(Promotion);
 PromotionSchema.index({ isActive: 1, startsAt: 1, endsAt: 1 }, { name: 'idx_promotions_active_window' });
+PromotionSchema.index({ displayOrder: 1, createdAt: -1 }, { name: 'idx_promotions_display_order' });

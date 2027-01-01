@@ -84,6 +84,13 @@ describe('Phase 7 seller business rules', () => {
         sequence: 7,
       }),
     ).toBe('HOM-WB-750ML-00007');
+    expect(
+      formatReadableSku({
+        categoryName: 'Electronics',
+        productName: 'Power Bank',
+        sequence: 100000,
+      }),
+    ).toBe('ELE-PB-100000');
   });
 
   it('retries SKU generation only on duplicate sellerSku E11000 errors (Phase 19.8B.5)', async () => {

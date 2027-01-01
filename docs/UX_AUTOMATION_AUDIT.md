@@ -62,15 +62,16 @@ Verified read-only on `skinfinity_staging` (zero records modified):
   - Dedicated **`AdminReconciliationPage`** (`/finance/reconciliation`) wired to `GET /admin/finance/reconciliation`.
   - Dedicated **Dead-Letter Jobs** mode (`/system/dead-letter`) on `AdminSystemJobsPage` with `DEAD_LETTER` filter, `Retry`, and `Cancel`.
   - Live **`AdminReportsPage`** (`/reports`) aggregating `/admin/dashboard` + `/admin/finance/summary` with in-browser **CSV snapshot export** (zero paid analytics cost).
+  - Real MongoDB + GridFS **Marketing & Banners CMS** (`/marketing/banners`, `AUD-024`): `AdminMarketingBannersPage`, `GET/POST/PATCH/DELETE /admin/promotions`, GridFS banner image upload + `StorageService.isAssetReferenced` protection (`promotions.bannerImageAssetId`), category linking by name, scheduling/expiry/disable, and live responsive rendering on **Sk infinity** `HomePage`. Zero `AdminDeferredFeaturePage` routes remain.
 - **Database-level protections verified (Phase 19.8B.5 continuation)**:
-  - Created & verified on `skinfinity_staging.seller_listings`: `uq_listing_global_sku` (`{ sellerSku: 1 }`, unique), `uq_listing_seller_sku` (`{ sellerId: 1, sellerSku: 1 }`, unique), `uq_listing_seller_product_variant_nonarchived` (`{ sellerId: 1, productId: 1, variantId: 1 }`, unique partial on `DRAFT|ACTIVE|INACTIVE|SUSPENDED`).
+  - Non-destructively created & verified missing indexes across **all 15 existing collections** on `skinfinity_staging` (`0` errors, `0` dropped indexes, `0` modified records): `users (4)`, `sessions (4)`, `seller_memberships (3)`, `sellers (4)`, `seller_documents (3)`, `seller_serviceability (3)`, `categories (4)`, `products (5)`, `product_revisions (3)`, `seller_listings (6)`, `inventory (3)`, `inventory_movements (3)`, `notifications (2)`, `audit_logs (4)`, `file_assets (6)`.
+  - `seller_listings` includes `uq_listing_global_sku` (`{ sellerSku: 1 }`, unique), `uq_listing_seller_sku` (`{ sellerId: 1, sellerSku: 1 }`, unique), and `uq_listing_seller_product_variant_nonarchived` (`{ sellerId: 1, productId: 1, variantId: 1 }`, unique partial on `DRAFT|ACTIVE|INACTIVE|SUSPENDED`).
   - Verified on `skinfinity_test`: 25 parallel atomic sequence increments (`1..25`, 0 collisions), cross-seller duplicate SKU `E11000`, duplicate offer `E11000`, and multi-seller distinct SKU allowed.
-  - Added `withGeneratedSkuRetry` + unit test for rare `E11000` legacy SKU collisions.
+  - Added `withGeneratedSkuRetry` + unit tests for rare `E11000` legacy SKU collisions and SKU sequence growth beyond `99,999` (`ELE-PB-100000`).
 - **Honestly remaining / deferred under ₹0 budget**:
   - **`AUD-022`**: Email/SMS delivery for self-service password reset & email verification (deferred — no paid email/SMS provider).
   - **`AUD-023`**: Application-level KYC encryption at rest + malware/antivirus scanning (real KYC remains blocked on staging).
-  - **`AUD-024`**: Admin Marketing & Banners CMS (`AdminDeferredFeaturePage` remains honest).
   - Scheduled emailed reports / data warehouse exports remain deferred.
   - Live Razorpay / Route payments, refunds, and seller payouts remain disabled in staging.
-  - Variant-level image revision editing inside `RevisionRequestCard` and authenticated Playwright E2E suite remain follow-up work.
+  - Variant-level image revision editing inside `RevisionRequestCard`, full end-to-end Playwright suite (30 workflows), and physical phone reinstall remain follow-up work.
   - Release signing keystores and Google Play Console registration are deferred until Phase 20.

@@ -261,6 +261,12 @@ export class CreateListingDto {
   @Min(0)
   initialStock?: number;
 
+  @ApiPropertyOptional({ default: 5 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  safetyStock?: number;
+
   @ApiPropertyOptional({ default: 7 })
   @IsOptional()
   @IsInt()

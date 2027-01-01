@@ -1127,10 +1127,24 @@ export class SellerPortalService {
     }
 
     const sellerId = new Types.ObjectId(ctx.sellerId);
+    const variantOid = dto.variantId ? new Types.ObjectId(dto.variantId) : null;
+    const duplicateOffer = await listingModel.findOne({
+      sellerId,
+      productId: product._id,
+      variantId: variantOid,
+      listingStatus: { $ne: 'ARCHIVED' },
+    }).select('_id sellerSku').lean();
+    if (duplicateOffer) {
+      throw new ConflictException({
+        code: ERROR_CODES.CONFLICT,
+        message: `You already have an offer (${duplicateOffer.sellerSku}) for this product${variantOid ? ' variant' : ''}.`,
+      });
+    }
+
     const listing = await listingModel.create({
       sellerId,
       productId: product._id,
-      variantId: dto.variantId ? new Types.ObjectId(dto.variantId) : null,
+      variantId: variantOid,
       sellerSku: dto.sellerSku.trim().toUpperCase(),
       sellingPricePaise: dto.sellingPricePaise,
       mrpPaise: dto.mrpPaise,
@@ -1146,7 +1160,7 @@ export class SellerPortalService {
       listingId: listing._id,
       availableQuantity: initialStock,
       reservedQuantity: 0,
-      safetyStock: 5,
+      safetyStock: dto.safetyStock ?? 5,
       version: 1,
     });
 

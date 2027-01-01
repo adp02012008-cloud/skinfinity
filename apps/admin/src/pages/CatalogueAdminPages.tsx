@@ -621,45 +621,72 @@ export function AdminProductDetailPage() {
       {revisions.length > 0 ? (
         <Card className="space-y-4">
           <h2 className="text-base font-semibold text-slate-900">Revision History ({revisions.length})</h2>
-          {revisions.map((rev) => (
-            <div key={rev._id} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Badge tone={productTone(rev.status)}>{rev.status}</Badge>
-                {rev.reason ? <span className="text-xs text-slate-600">Reason: {rev.reason}</span> : null}
+          {revisions.map((rev) => {
+            const changedKeys = Object.keys(rev.proposedChanges ?? {});
+            return (
+              <div key={rev._id} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={productTone(rev.status)}>{rev.status}</Badge>
+                    <span className="text-xs font-medium text-slate-700">
+                      Changed fields: {changedKeys.length ? changedKeys.join(', ') : 'None'}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    {rev.createdAt ? new Date(rev.createdAt).toLocaleString() : ''}
+                  </div>
+                </div>
+                {rev.reason ? <p className="text-xs text-slate-700"><strong>Seller reason:</strong> {rev.reason}</p> : null}
+                {rev.rejectionReason ? <p className="text-xs text-rose-700"><strong>Rejection reason:</strong> {rev.rejectionReason}</p> : null}
+                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2">Field</th>
+                        <th className="px-3 py-2">Current Approved</th>
+                        <th className="px-3 py-2">Proposed Change</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {changedKeys.map((k) => {
+                        const oldVal = (rev.baseSnapshot ?? {})[k];
+                        const newVal = (rev.proposedChanges ?? {})[k];
+                        return (
+                          <tr key={k} className="bg-amber-50/40">
+                            <td className="px-3 py-2 font-mono font-semibold text-slate-800">{k}</td>
+                            <td className="px-3 py-2 text-slate-600">{typeof oldVal === 'object' ? JSON.stringify(oldVal) : String(oldVal ?? '—')}</td>
+                            <td className="px-3 py-2 font-medium text-indigo-800">{typeof newVal === 'object' ? JSON.stringify(newVal) : String(newVal ?? '—')}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {rev.status === 'PENDING_APPROVAL' ? (
+                  <div className="flex flex-wrap justify-end gap-2 pt-2">
+                    <Button size="sm" disabled={reviewRevision.isPending} onClick={() => reviewRevision.mutate({ revisionId: rev._id, op: 'approve', body: {} })}>
+                      Approve Revision
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={reviewRevision.isPending}
+                      onClick={() => {
+                        const clean = reason.trim();
+                        if (!clean || clean.length < 3 || ['null', 'undefined'].includes(clean.toLowerCase())) {
+                          setActionError('Enter a meaningful rejection reason (at least 3 characters) in the Moderation Actions box first.');
+                          return;
+                        }
+                        reviewRevision.mutate({ revisionId: rev._id, op: 'reject', body: { reason: clean } });
+                      }}
+                    >
+                      Reject Revision
+                    </Button>
+                  </div>
+                ) : null}
               </div>
-              <div className="grid gap-3 text-xs sm:grid-cols-2">
-                <div className="rounded-lg bg-white p-3">
-                  <p className="font-semibold uppercase text-slate-500">Current Approved</p>
-                  <pre className="mt-1 whitespace-pre-wrap font-sans text-slate-700">{JSON.stringify(rev.baseSnapshot, null, 2)}</pre>
-                </div>
-                <div className="rounded-lg bg-white p-3">
-                  <p className="font-semibold uppercase text-indigo-600">Proposed Changes</p>
-                  <pre className="mt-1 whitespace-pre-wrap font-sans text-slate-900">{JSON.stringify(rev.proposedChanges, null, 2)}</pre>
-                </div>
-              </div>
-              {rev.status === 'PENDING_APPROVAL' ? (
-                <div className="flex flex-wrap justify-end gap-2 pt-2">
-                  <Button size="sm" disabled={reviewRevision.isPending} onClick={() => reviewRevision.mutate({ revisionId: rev._id, op: 'approve', body: {} })}>
-                    Approve Revision
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={reviewRevision.isPending}
-                    onClick={() => {
-                      if (reason.trim().length < 3) {
-                        setActionError('Enter a clear rejection reason in the Moderation Actions box first.');
-                        return;
-                      }
-                      reviewRevision.mutate({ revisionId: rev._id, op: 'reject', body: { reason: reason.trim() } });
-                    }}
-                  >
-                    Reject Revision
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ))}
+            );
+          })}
         </Card>
       ) : null}
 

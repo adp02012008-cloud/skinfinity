@@ -8,7 +8,7 @@ import {
   ProductImageManager,
   type ManagedProductImage,
 } from '../components/ProductImageManager';
-import { apiClient } from '../lib/api';
+import { apiClient, appConfig } from '../lib/api';
 import { useSellerAuthStore } from '../stores/authStore';
 
 interface SellerProductRecord {
@@ -244,19 +244,36 @@ export function SellerProductsPage() {
                   : hasListing
                     ? (p.sellerSku ?? '—')
                     : 'Not configured';
+                const apiOrigin = appConfig.apiBaseUrl.replace(/\/api\/v1\/?$/, '');
+                const thumbUrl = p.primaryImageId && p.approvalStatus === 'APPROVED'
+                  ? `${apiOrigin}/api/v1/files/public/${p.primaryImageId}`
+                  : null;
                 return (
                   <tr key={pid}>
                     <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{p.name}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {p.imageAssetIds?.length ?? 0}/{MAX_PRODUCT_IMAGES} images
-                        {p.updatedAt ? ` · ${new Date(p.updatedAt).toLocaleDateString()}` : ''}
-                      </p>
-                      {p.approvalStatus === 'REJECTED' ? (
-                        <p className="mt-0.5 text-xs text-rose-700">
-                          Reason: {formatRejectionReason(p.rejectionReason)}
-                        </p>
-                      ) : null}
+                      <div className="flex items-center gap-3">
+                        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                          {thumbUrl ? (
+                            <img src={thumbUrl} alt={p.name} className="h-full w-full object-cover" loading="lazy" />
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-[10px] font-medium text-slate-400">
+                              {p.imageAssetIds?.length ?? 0} img
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-900">{p.name}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {p.imageAssetIds?.length ?? 0}/{MAX_PRODUCT_IMAGES} images
+                            {p.updatedAt ? ` · ${new Date(p.updatedAt).toLocaleDateString()}` : ''}
+                          </p>
+                          {p.approvalStatus === 'REJECTED' ? (
+                            <p className="mt-0.5 text-xs text-rose-700">
+                              Reason: {formatRejectionReason(p.rejectionReason)}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">{p.categoryName ?? '—'}</td>
                     <td className="px-4 py-3 font-mono text-xs text-slate-700">{skuOrVar}</td>
@@ -822,6 +839,7 @@ function ConfigureListingCard({
   const [mrpInr, setMrpInr] = useState('');
   const [priceInr, setPriceInr] = useState('');
   const [initialStock, setInitialStock] = useState('10');
+  const [safetyStock, setSafetyStock] = useState('5');
   const [returnWindowDays, setReturnWindowDays] = useState('7');
   const [activateNow, setActivateNow] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -853,6 +871,7 @@ function ConfigureListingCard({
           sellingPricePaise: Math.round(price * 100),
           mrpPaise: Math.round(mrp * 100),
           initialStock: Math.max(0, Math.floor(Number(initialStock || 0))),
+          safetyStock: Math.max(0, Math.floor(Number(safetyStock || 5))),
           returnWindowDays: Math.max(0, Math.min(60, Math.floor(Number(returnWindowDays || 7)))),
         },
         accessToken,
@@ -908,6 +927,7 @@ function ConfigureListingCard({
             required
           />
           <Input label="Initial Stock" type="number" min="0" value={initialStock} onChange={(e) => setInitialStock(e.target.value)} />
+          <Input label="Low-Stock Threshold" type="number" min="0" value={safetyStock} onChange={(e) => setSafetyStock(e.target.value)} />
           <Input label="Return Window (Days)" type="number" min="0" max="60" value={returnWindowDays} onChange={(e) => setReturnWindowDays(e.target.value)} />
           {variants.length > 0 ? (
             <div>
@@ -956,6 +976,8 @@ function ApprovedCommercialCard({
   const [mrpInr, setMrpInr] = useState('');
   const [returnDays, setReturnDays] = useState('7');
   const [adjReason, setAdjReason] = useState('Direct stock adjustment');
+  const [customDelta, setCustomDelta] = useState('');
+  const [editSafety, setEditSafety] = useState('5');
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['seller', 'product-workspace', productId] });
@@ -993,6 +1015,17 @@ function ApprovedCommercialCard({
       invalidate();
     },
     onError: (e) => setErrMsg(e instanceof Error ? e.message : 'Unable to change listing status.'),
+  });
+
+  const saveSafety = useMutation({
+    mutationFn: ({ invId, safety }: { invId: string; safety: number }) =>
+      apiClient.patch(`/seller/inventory/${invId}/settings`, { safetyStock: Math.max(0, Math.floor(safety)) }, accessToken ?? undefined),
+    onSuccess: () => {
+      setErrMsg(null);
+      setMsg('Low-stock threshold updated.');
+      invalidate();
+    },
+    onError: (e) => setErrMsg(e instanceof Error ? e.message : 'Unable to update threshold.'),
   });
 
   const adjustStock = useMutation({
@@ -1087,10 +1120,43 @@ function ApprovedCommercialCard({
                   </div>
                   {inv ? (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span>Avail: <strong>{inv.availableQuantity}</strong> · Rsv: <strong>{inv.reservedQuantity}</strong></span>
+                      <span>Avail: <strong>{inv.availableQuantity}</strong> · Rsv: <strong>{inv.reservedQuantity}</strong> · Low: <strong>{inv.safetyStock}</strong></span>
                       <Button size="sm" variant="outline" onClick={() => adjustStock.mutate({ invId: inv._id, delta: 1 })}>+1</Button>
                       <Button size="sm" variant="outline" onClick={() => adjustStock.mutate({ invId: inv._id, delta: 10 })}>+10</Button>
                       <Button size="sm" variant="outline" disabled={inv.availableQuantity < 1} onClick={() => adjustStock.mutate({ invId: inv._id, delta: -1 })}>−1</Button>
+                      <input
+                        type="number"
+                        placeholder="±qty"
+                        value={customDelta}
+                        onChange={(e) => setCustomDelta(e.target.value)}
+                        className="w-16 rounded border border-slate-300 px-1.5 py-1 text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!customDelta || Number(customDelta) === 0}
+                        onClick={() => {
+                          const d = Math.trunc(Number(customDelta));
+                          if (d !== 0) {
+                            adjustStock.mutate({ invId: inv._id, delta: d });
+                            setCustomDelta('');
+                          }
+                        }}
+                      >
+                        Apply
+                      </Button>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="Low"
+                        defaultValue={inv.safetyStock}
+                        onChange={(e) => setEditSafety(e.target.value)}
+                        className="w-14 rounded border border-slate-300 px-1.5 py-1 text-xs"
+                        aria-label="Low-stock threshold"
+                      />
+                      <Button size="sm" variant="outline" onClick={() => saveSafety.mutate({ invId: inv._id, safety: Number(editSafety) })}>
+                        Set Low
+                      </Button>
                     </div>
                   ) : null}
                 </div>

@@ -8,7 +8,7 @@ import {
   assertValidSellerSlug,
   slugifyProductName,
 } from './seller-rules';
-import { abbreviateSegment, deriveCategoryCode, formatReadableSku } from './sku-generator.service';
+import { SkuGeneratorService, abbreviateSegment, deriveCategoryCode, formatReadableSku } from './sku-generator.service';
 
 describe('Phase 7 seller business rules', () => {
   it('validates storefront slugs and blocks reserved platform names', () => {
@@ -84,5 +84,28 @@ describe('Phase 7 seller business rules', () => {
         sequence: 7,
       }),
     ).toBe('HOM-WB-750ML-00007');
+  });
+
+  it('retries SKU generation only on duplicate sellerSku E11000 errors (Phase 19.8B.5)', async () => {
+    const svc = new SkuGeneratorService();
+    let seq = 0;
+    svc.nextSequence = async () => ++seq;
+
+    const seen: string[] = [];
+    const result = await svc.withGeneratedSkuRetry(
+      { categoryName: 'Electronics', productName: 'Wireless Headphones' },
+      async (sku) => {
+        seen.push(sku);
+        if (seen.length === 1) {
+          throw Object.assign(new Error('E11000 duplicate key error on sellerSku'), {
+            code: 11000,
+            keyPattern: { sellerSku: 1 },
+          });
+        }
+        return sku;
+      },
+    );
+    expect(seen).toEqual(['ELE-WH-00001', 'ELE-WH-00002']);
+    expect(result).toBe('ELE-WH-00002');
   });
 });

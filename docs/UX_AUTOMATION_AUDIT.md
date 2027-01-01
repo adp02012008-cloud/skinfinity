@@ -58,10 +58,19 @@ Verified read-only on `skinfinity_staging` (zero records modified):
 
 ## 5. Honestly Deferred / Open Audit Items (₹0 Budget)
 
-- **`AUD-013`** (Reconciliation / Dead-letter UI polish): Deferred while staging runs free-tier without automated financial settlement traffic.
-- **`AUD-022`**: Email/SMS delivery for self-service password reset & email verification (deferred — no paid email/SMS provider on ₹0 budget).
-- **`AUD-023`**: Application-level KYC encryption at rest + malware/antivirus scanning (real KYC remains blocked on staging).
-- **`AUD-024`**: Marketing & Banners management (honest `AdminDeferredFeaturePage` shown).
-- **`AUD-026`**: Reports & Analytics exports (honest `AdminDeferredFeaturePage` shown).
-- Live Razorpay / Route payments, refunds, and seller payouts remain disabled in staging.
-- Release signing keystores and Google Play Console registration are deferred until Phase 20.
+- **Batch 4 upgrades implemented (Phase 19.8B.5 continuation)**:
+  - Dedicated **`AdminReconciliationPage`** (`/finance/reconciliation`) wired to `GET /admin/finance/reconciliation`.
+  - Dedicated **Dead-Letter Jobs** mode (`/system/dead-letter`) on `AdminSystemJobsPage` with `DEAD_LETTER` filter, `Retry`, and `Cancel`.
+  - Live **`AdminReportsPage`** (`/reports`) aggregating `/admin/dashboard` + `/admin/finance/summary` with in-browser **CSV snapshot export** (zero paid analytics cost).
+- **Database-level protections verified (Phase 19.8B.5 continuation)**:
+  - Created & verified on `skinfinity_staging.seller_listings`: `uq_listing_global_sku` (`{ sellerSku: 1 }`, unique), `uq_listing_seller_sku` (`{ sellerId: 1, sellerSku: 1 }`, unique), `uq_listing_seller_product_variant_nonarchived` (`{ sellerId: 1, productId: 1, variantId: 1 }`, unique partial on `DRAFT|ACTIVE|INACTIVE|SUSPENDED`).
+  - Verified on `skinfinity_test`: 25 parallel atomic sequence increments (`1..25`, 0 collisions), cross-seller duplicate SKU `E11000`, duplicate offer `E11000`, and multi-seller distinct SKU allowed.
+  - Added `withGeneratedSkuRetry` + unit test for rare `E11000` legacy SKU collisions.
+- **Honestly remaining / deferred under ₹0 budget**:
+  - **`AUD-022`**: Email/SMS delivery for self-service password reset & email verification (deferred — no paid email/SMS provider).
+  - **`AUD-023`**: Application-level KYC encryption at rest + malware/antivirus scanning (real KYC remains blocked on staging).
+  - **`AUD-024`**: Admin Marketing & Banners CMS (`AdminDeferredFeaturePage` remains honest).
+  - Scheduled emailed reports / data warehouse exports remain deferred.
+  - Live Razorpay / Route payments, refunds, and seller payouts remain disabled in staging.
+  - Variant-level image revision editing inside `RevisionRequestCard` and authenticated Playwright E2E suite remain follow-up work.
+  - Release signing keystores and Google Play Console registration are deferred until Phase 20.

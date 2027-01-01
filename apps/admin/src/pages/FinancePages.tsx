@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Card } from '@marketplace/ui';
+import { Badge, Button, Card } from '@marketplace/ui';
 import type {
   LedgerTransactionSummary,
   PaymentSummary,
@@ -184,6 +184,76 @@ export function AdminSettlementsPage() {
                   <td className="px-4 py-3 font-bold">{formatInr(s.netPayablePaise)}</td>
                   <td className="px-4 py-3"><Badge tone="warning">{s.status}</Badge></td>
                   <td className="px-4 py-3 text-xs text-slate-500">{new Date(s.createdAt).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AdminReconciliationPage() {
+  const headers = useAdminHeaders();
+  const { data: recon, isLoading, isFetching, refetch } = useQuery<{
+    issues: ReconciliationIssue[];
+    checkedAt: string;
+  }>({
+    queryKey: ['admin-reconciliation'],
+    queryFn: () => apiClient.request('/admin/finance/reconciliation', { headers }),
+  });
+
+  if (isLoading) return <div className="py-10 text-sm text-slate-500">Running financial reconciliation...</div>;
+
+  const issues = recon?.issues ?? [];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Financial Reconciliation</h1>
+          <p className="text-sm text-slate-600">
+            Automated checks verifying ledger balance, captured payments, and seller settlement integrity.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge tone={issues.length === 0 ? 'success' : 'danger'}>
+            {issues.length === 0 ? 'Balanced' : `${issues.length} issue(s)`}
+          </Badge>
+          <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+            {isFetching ? 'Checking...' : 'Re-run Check'}
+          </Button>
+        </div>
+      </div>
+
+      {recon?.checkedAt ? (
+        <p className="text-xs text-slate-500">Last checked: {new Date(recon.checkedAt).toLocaleString()}</p>
+      ) : null}
+
+      {issues.length === 0 ? (
+        <Card className="border-emerald-200 bg-emerald-50/60 py-8 text-center">
+          <p className="text-sm font-semibold text-emerald-800">All ledger entries and captured payments reconcile cleanly.</p>
+          <p className="mt-1 text-xs text-emerald-700">Live payouts remain disabled on staging (₹0 development environment).</p>
+        </Card>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Severity</th>
+                <th className="px-4 py-3">Type</th>
+                <th className="px-4 py-3">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {issues.map((i, idx) => (
+                <tr key={idx}>
+                  <td className="px-4 py-3">
+                    <Badge tone={i.severity === 'CRITICAL' ? 'danger' : 'warning'}>{i.severity}</Badge>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">{i.type}</td>
+                  <td className="px-4 py-3 text-xs text-slate-700">{i.message}</td>
                 </tr>
               ))}
             </tbody>

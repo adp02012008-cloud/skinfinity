@@ -59,6 +59,15 @@ SellerListingSchema.pre('validate', function () {
     throw new Error('sellingPricePaise cannot exceed mrpPaise');
   }
 });
+SellerListingSchema.index({ sellerSku: 1 }, { unique: true, name: 'uq_listing_global_sku' });
 SellerListingSchema.index({ sellerId: 1, sellerSku: 1 }, { unique: true, name: 'uq_listing_seller_sku' });
+SellerListingSchema.index(
+  { sellerId: 1, productId: 1, variantId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { listingStatus: { $in: ['DRAFT', 'ACTIVE', 'INACTIVE', 'SUSPENDED'] } },
+    name: 'uq_listing_seller_product_variant_nonarchived',
+  },
+);
 SellerListingSchema.index({ productId: 1, listingStatus: 1, sellingPricePaise: 1 }, { name: 'idx_listing_product_active_price' });
 SellerListingSchema.index({ sellerId: 1, listingStatus: 1 }, { name: 'idx_listing_seller_status' });

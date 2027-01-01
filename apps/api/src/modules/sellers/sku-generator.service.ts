@@ -112,4 +112,38 @@ export class SkuGeneratorService {
     const sequence = await this.nextSequence();
     return formatReadableSku({ ...params, sequence });
   }
+
+  /**
+   * Executes a listing-creation callback with a freshly generated SKU, retrying
+   * up to `maxAttempts` times ONLY on a MongoDB duplicate-key error on `sellerSku`.
+   */
+  async withGeneratedSkuRetry<T>(
+    params: {
+      categoryName?: string | null;
+      productName?: string | null;
+      colour?: string | null;
+      size?: string | null;
+      weightOrVolume?: string | null;
+    },
+    operation: (sku: string) => Promise<T>,
+    maxAttempts = 3,
+  ): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const sku = await this.generateSku(params);
+      try {
+        return await operation(sku);
+      } catch (err) {
+        lastError = err;
+        const e = err as { code?: number; keyPattern?: Record<string, unknown>; message?: string };
+        const isSkuDup =
+          e?.code === 11000 &&
+          (Boolean(e?.keyPattern?.sellerSku) || (typeof e?.message === 'string' && e.message.includes('sellerSku')));
+        if (!isSkuDup || attempt === maxAttempts) {
+          throw err;
+        }
+      }
+    }
+    throw lastError;
+  }
 }

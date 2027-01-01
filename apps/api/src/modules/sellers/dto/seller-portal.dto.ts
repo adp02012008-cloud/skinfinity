@@ -451,6 +451,80 @@ export class CreateUnifiedProductDto {
   }>;
 }
 
+export class UpdateUnifiedProductDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(5000)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  shortDescription?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  categoryId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  brandId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  attributes?: Record<string, string | number | boolean>;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5, { message: 'A product can contain a maximum of 5 images.' })
+  @IsMongoId({ each: true })
+  imageAssetIds?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  seoTitle?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(320)
+  seoDescription?: string;
+
+  @ApiPropertyOptional({ description: 'Updated simple offer fields (DRAFT/REJECTED products)' })
+  @IsOptional()
+  @IsObject()
+  simpleOffer?: {
+    listingId?: string;
+    sellerSku?: string;
+    sellingPricePaise: number;
+    mrpPaise: number;
+    availableQuantity?: number;
+    safetyStock?: number;
+    returnWindowDays?: number;
+  };
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  submitForApproval?: boolean;
+}
+
 export class CreateProductRevisionDto {
   @ApiPropertyOptional()
   @IsOptional()

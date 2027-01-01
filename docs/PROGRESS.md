@@ -476,3 +476,21 @@
   - Seller Android debug APK rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1`.
 - **Manual Render deploy required**: **No** (Seller frontend only; Vercel auto-deploys from `main`).
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.8B.3 — Complete Unified Product Editing Workspace & Rejection Reason Fix (Completed)
+
+- **Root causes diagnosed (read-only inspection of `skinfinity_staging`)**:
+  1. Draft **`"jjjj"`** persisted **all** fields correctly (`warranty: "6"`, `1` image, SKU `JJJJ-01`, price/MRP, return window `7`, stock `10`, safety stock `5`). `EditProductPage` simply still called `GET /seller/products/:id` instead of `GET /seller/products/:id/workspace` and rendered the old minimal form.
+  2. Rejected **`"Demo Stainless Steel Water Bottle"`** literally stores the string `"null"` as `rejectionReason` in MongoDB, which is truthy in JS and rendered `"Reason: null"`.
+- **Backend (`apps/api/src/modules/sellers/`)**:
+  - Added `UpdateUnifiedProductDto` and **`PATCH /api/v1/seller/products/:id/unified`** to safely update `DRAFT`/`REJECTED` product info, images, warranty/specs, SEO, listing (SKU/MRP/price/return window), and inventory (`safetyStock` + atomic movement delta without clobbering `reservedQuantity`).
+- **Frontend (`apps/seller/src/pages/ProductsPages.tsx`)**:
+  - Rebuilt **`EditProductPage`** on top of `GET /seller/products/:id/workspace`, restoring all persisted fields (basics, warranty, specs, images, variants, SKU, MRP, selling price, discount %, stock, reserved, low-stock threshold, return window, delivery preview, SEO, revision history).
+  - Expanded **`SellerProductsPage`** to show Category, SKU / Variants count, Price / Price Range, Available Stock, Approval Status, Listing Status, and contextual actions (`Edit`/`Manage`/`View`/`Submit`/`Resubmit`/`Delete`).
+  - Added `formatRejectionReason` helper so literal `"null"`/`"undefined"`/empty values display `"No rejection reason was recorded."`.
+- **Verification**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)** · `pnpm test`: **14/14** (`15/15` API suites, `79/79` tests) · `pnpm audit --prod`: **0 known vulnerabilities**
+  - Seller Android debug APK rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1`.
+- **Manual Render deploy required**: **Yes** — deploy latest commit on Render (`skinfinity-api-staging`) for `PATCH /api/v1/seller/products/:id/unified`.
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

@@ -19,17 +19,65 @@ interface SellerProductRecord {
   shortDescription?: string;
   slug: string;
   categoryId?: string;
-  brandId?: string;
+  categoryName?: string;
+  brandId?: string | null;
+  attributes?: Record<string, string | number | boolean>;
   approvalStatus: string;
-  rejectionReason?: string;
+  rejectionReason?: string | null;
   imageAssetIds?: string[];
+  primaryImageId?: string | null;
+  variantCount?: number;
+  listingCount?: number;
+  sellerSku?: string | null;
+  minPricePaise?: number | null;
+  maxPricePaise?: number | null;
+  totalAvailableStock?: number;
+  listingStatuses?: string[];
+  pendingRevisionCount?: number;
   seoTitle?: string;
   seoDescription?: string;
+  updatedAt?: string | null;
+}
+
+interface WorkspacePayload {
+  product: SellerProductRecord;
+  variants: Array<{
+    _id: string;
+    variantCode: string;
+    size?: string;
+    colour?: string;
+    weightOrVolume?: string;
+    isActive: boolean;
+  }>;
+  listings: Array<{
+    _id: string;
+    variantId?: string | null;
+    sellerSku: string;
+    sellingPricePaise: number;
+    mrpPaise: number;
+    listingStatus: string;
+    returnWindowDays: number;
+  }>;
+  inventory: Array<{
+    _id: string;
+    listingId: string;
+    availableQuantity: number;
+    reservedQuantity: number;
+    safetyStock: number;
+  }>;
+  revisions: Array<{
+    _id: string;
+    status: string;
+    reason?: string;
+    rejectionReason?: string;
+    createdAt?: string;
+  }>;
 }
 
 function statusBadgeTone(status: string): 'success' | 'warning' | 'danger' | 'info' {
   switch (status) {
     case 'APPROVED':
+    case 'ACTIVE':
       return 'success';
     case 'REJECTED':
       return 'danger';
@@ -42,6 +90,29 @@ function statusBadgeTone(status: string): 'success' | 'warning' | 'danger' | 'in
 
 function productIdOf(p: { id?: string; _id?: string }): string {
   return p.id ?? p._id ?? '';
+}
+
+function formatRejectionReason(reason?: string | null): string {
+  const trimmed = typeof reason === 'string' ? reason.trim() : '';
+  if (!trimmed || trimmed.toLowerCase() === 'null' || trimmed.toLowerCase() === 'undefined') {
+    return 'No rejection reason was recorded.';
+  }
+  return trimmed;
+}
+
+function discountPct(priceInr: string, mrpInr: string): number {
+  const p = Number(priceInr);
+  const m = Number(mrpInr);
+  if (!Number.isFinite(p) || !Number.isFinite(m) || m <= 0 || p >= m) return 0;
+  return Math.round(((m - p) / m) * 100);
+}
+
+function formatPriceRange(min?: number | null, max?: number | null): string {
+  if (typeof min !== 'number') return '—';
+  if (typeof max === 'number' && max !== min) {
+    return `${formatPaiseToInr(min)} – ${formatPaiseToInr(max)}`;
+  }
+  return formatPaiseToInr(min);
 }
 
 export function SellerProductsPage() {
@@ -95,7 +166,7 @@ export function SellerProductsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Products</h1>
           <p className="text-sm text-slate-600">
-            Manage your draft, pending, approved, and rejected product submissions.
+            Manage drafts, pending reviews, approved items, pricing, stock, and revision requests.
           </p>
         </div>
         <Link to="/products/new">
@@ -125,7 +196,7 @@ export function SellerProductsPage() {
           <option value="REJECTED">REJECTED</option>
           <option value="ARCHIVED">ARCHIVED</option>
         </select>
-        {(search || statusFilter) ? (
+        {search || statusFilter ? (
           <Button size="sm" variant="outline" onClick={() => { setSearch(''); setStatusFilter(''); }}>
             Clear
           </Button>
@@ -148,43 +219,72 @@ export function SellerProductsPage() {
         />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[880px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
-                <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Images</th>
+                <th className="px-4 py-3">Product</th>
+                <th className="px-4 py-3">Category</th>
+                <th className="px-4 py-3">SKU / Variants</th>
+                <th className="px-4 py-3">Price</th>
+                <th className="px-4 py-3">Stock</th>
                 <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Listing</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {products.map((p) => {
                 const pid = productIdOf(p);
-                const imgCount = p.imageAssetIds?.length ?? 0;
                 const canEdit = p.approvalStatus !== 'ARCHIVED';
                 const canSubmit = p.approvalStatus === 'DRAFT' || p.approvalStatus === 'REJECTED';
+                const listingLabel = p.listingStatuses?.length ? p.listingStatuses.join(', ') : '—';
+                const skuOrVar = (p.variantCount ?? 0) > 0
+                  ? `${p.variantCount} variant${p.variantCount === 1 ? '' : 's'}`
+                  : p.sellerSku ?? '—';
                 return (
                   <tr key={pid}>
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-900">{p.name}</p>
-                      {p.approvalStatus === 'REJECTED' && p.rejectionReason ? (
+                      <p className="text-[11px] text-slate-500">
+                        {p.imageAssetIds?.length ?? 0}/{MAX_PRODUCT_IMAGES} images
+                        {p.updatedAt ? ` · ${new Date(p.updatedAt).toLocaleDateString()}` : ''}
+                      </p>
+                      {p.approvalStatus === 'REJECTED' ? (
                         <p className="mt-0.5 text-xs text-rose-700">
-                          Reason: {p.rejectionReason}
+                          Reason: {formatRejectionReason(p.rejectionReason)}
                         </p>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      {imgCount} / {MAX_PRODUCT_IMAGES}
+                    <td className="px-4 py-3 text-xs text-slate-600">{p.categoryName ?? '—'}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-700">{skuOrVar}</td>
+                    <td className="px-4 py-3 text-xs font-semibold text-slate-900">
+                      {formatPriceRange(p.minPricePaise, p.maxPricePaise)}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-medium text-slate-800">
+                      {typeof p.totalAvailableStock === 'number' ? p.totalAvailableStock : '—'}
                     </td>
                     <td className="px-4 py-3">
                       <Badge tone={statusBadgeTone(p.approvalStatus)}>{p.approvalStatus}</Badge>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex flex-wrap justify-end gap-2">
+                      {p.listingStatuses?.length ? (
+                        <Badge tone={p.listingStatuses.includes('ACTIVE') ? 'success' : 'warning'}>
+                          {listingLabel}
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap justify-end gap-1.5">
                         {canEdit ? (
                           <Link to={`/products/${pid}/edit`}>
                             <Button size="sm" variant="outline">
-                              {p.approvalStatus === 'APPROVED' ? 'View' : 'Edit'}
+                              {p.approvalStatus === 'APPROVED'
+                                ? 'Manage'
+                                : p.approvalStatus === 'PENDING_APPROVAL'
+                                  ? 'View'
+                                  : 'Edit'}
                             </Button>
                           </Link>
                         ) : null}
@@ -230,50 +330,21 @@ export function SellerProductsPage() {
   );
 }
 
-interface ProductFormProps {
-  mode: 'create' | 'edit';
-  initialProduct?: SellerProductRecord;
-}
-
-function ProductForm({ mode, initialProduct }: ProductFormProps) {
+export function EditProductPage() {
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const accessToken = useSellerAuthStore((s) => s.accessToken);
 
-  const [name, setName] = useState(initialProduct?.name ?? '');
-  const [shortDescription, setShortDescription] = useState(initialProduct?.shortDescription ?? '');
-  const [description, setDescription] = useState(initialProduct?.description ?? '');
-  const [categoryId, setCategoryId] = useState(initialProduct?.categoryId ?? '');
-  const [brandId, setBrandId] = useState(initialProduct?.brandId ?? '');
-  const [seoTitle, setSeoTitle] = useState(initialProduct?.seoTitle ?? '');
-  const [seoDescription, setSeoDescription] = useState(initialProduct?.seoDescription ?? '');
-  const [images, setImages] = useState<ManagedProductImage[]>(() =>
-    (initialProduct?.imageAssetIds ?? []).map((assetId, idx) => ({
-      key: `existing-${assetId}-${idx}`,
-      assetId,
-      filename: `Product image ${idx + 1}`,
-      status: 'ready',
-    })),
-  );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [dirty, setDirty] = useState(false);
-
-  const isReadOnly =
-    mode === 'edit' &&
-    (initialProduct?.approvalStatus === 'APPROVED' ||
-      initialProduct?.approvalStatus === 'ARCHIVED');
-
-  useEffect(() => {
-    if (!dirty || isReadOnly) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty, isReadOnly]);
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['seller', 'product-workspace', id],
+    enabled: Boolean(accessToken && id),
+    queryFn: () =>
+      apiClient.get<{ success: boolean; data: WorkspacePayload }>(
+        `/seller/products/${id}/workspace`,
+        accessToken ?? undefined,
+      ),
+  });
 
   const { data: catData } = useQuery({
     queryKey: ['seller', 'categories'],
@@ -293,342 +364,86 @@ function ProductForm({ mode, initialProduct }: ProductFormProps) {
         accessToken ?? undefined,
       ),
   });
-
-  const categories = catData?.data ?? [];
-  const brands = brandData?.data ?? [];
-
-  const handleBack = () => {
-    if (dirty && !isReadOnly) {
-      const leave = window.confirm('You have unsaved changes. Leave without saving?');
-      if (!leave) return;
-    }
-    navigate('/products');
-  };
-
-  const validateForm = (): boolean => {
-    const nextFieldErrors: Record<string, string> = {};
-    if (name.trim().length < 2) nextFieldErrors.name = 'Enter a product name (at least 2 characters).';
-    if (description.trim().length < 10) {
-      nextFieldErrors.description = 'Enter a description (at least 10 characters).';
-    }
-    if (!categoryId) nextFieldErrors.categoryId = 'Select a category.';
-
-    const uploading = images.some((i) => i.status === 'uploading');
-    const failed = images.some((i) => i.status === 'failed');
-    if (uploading) {
-      setError('Please wait for all image uploads to finish before saving.');
-      setFieldErrors(nextFieldErrors);
-      return false;
-    }
-    if (failed) {
-      setError('One or more images failed to upload. Please retry or remove them before saving.');
-      setFieldErrors(nextFieldErrors);
-      return false;
-    }
-    if (images.length > MAX_PRODUCT_IMAGES) {
-      setError(
-        `A product can contain a maximum of ${MAX_PRODUCT_IMAGES} images. Please remove ${images.length - MAX_PRODUCT_IMAGES} image(s).`,
-      );
-      setFieldErrors(nextFieldErrors);
-      return false;
-    }
-
-    setFieldErrors(nextFieldErrors);
-    return Object.keys(nextFieldErrors).length === 0;
-  };
-
-  const saveProduct = async (submitNow: boolean) => {
-    if (busy || isReadOnly) return;
-    if (!accessToken) {
-      setError('Please sign in first.');
-      return;
-    }
-    setError(null);
-    if (!validateForm()) return;
-
-    const readyAssetIds = images
-      .filter((img) => img.status === 'ready' && Boolean(img.assetId))
-      .map((img) => img.assetId as string);
-
-    const uniqueAssetIds = Array.from(new Set(readyAssetIds));
-    if (uniqueAssetIds.length !== readyAssetIds.length) {
-      setError('Duplicate product images detected. Please remove duplicate images before saving.');
-      return;
-    }
-
-    setBusy(true);
-    try {
-      let targetId = initialProduct ? productIdOf(initialProduct) : '';
-      if (mode === 'create') {
-        const res = await apiClient.post<{ success: boolean; data: SellerProductRecord }>(
-          '/seller/products',
-          {
-            name: name.trim(),
-            shortDescription: shortDescription.trim() || undefined,
-            description: description.trim(),
-            categoryId,
-            brandId: brandId || undefined,
-            seoTitle: seoTitle.trim() || undefined,
-            seoDescription: seoDescription.trim() || undefined,
-            imageAssetIds: uniqueAssetIds,
-          },
-          accessToken,
-        );
-        targetId = res.data ? productIdOf(res.data) : '';
-      } else {
-        await apiClient.patch<{ success: boolean; data: SellerProductRecord }>(
-          `/seller/products/${targetId}`,
-          {
-            name: name.trim(),
-            shortDescription: shortDescription.trim() || undefined,
-            description: description.trim(),
-            categoryId,
-            brandId: brandId || null,
-            seoTitle: seoTitle.trim() || undefined,
-            seoDescription: seoDescription.trim() || undefined,
-            imageAssetIds: uniqueAssetIds,
-          },
-          accessToken,
-        );
-      }
-
-      if (submitNow && targetId) {
-        await apiClient.post(`/seller/products/${targetId}/submit`, {}, accessToken);
-      }
-
-      setDirty(false);
-      await qc.invalidateQueries({ queryKey: ['seller', 'products'] });
-      navigate('/products');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save product.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const canSubmitForApproval =
-    mode === 'create' ||
-    initialProduct?.approvalStatus === 'DRAFT' ||
-    initialProduct?.approvalStatus === 'REJECTED';
-
-  return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-900">
-              {mode === 'create'
-                ? 'Add New Product'
-                : isReadOnly
-                  ? 'Product Details'
-                  : 'Edit Product'}
-            </h1>
-            {initialProduct ? (
-              <Badge tone={statusBadgeTone(initialProduct.approvalStatus)}>
-                {initialProduct.approvalStatus}
-              </Badge>
-            ) : null}
-          </div>
-          <p className="text-sm text-slate-600">
-            {isReadOnly
-              ? 'Approved master products cannot be edited directly to protect storefront moderation.'
-              : 'Products are saved as drafts and reviewed before appearing on Sk infinity.'}
-          </p>
-        </div>
-        <Button type="button" variant="outline" onClick={handleBack}>
-          Back
-        </Button>
-      </div>
-
-      {initialProduct?.approvalStatus === 'REJECTED' && initialProduct.rejectionReason ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900"
-        >
-          <p className="font-semibold">Previous submission rejected</p>
-          <p className="mt-0.5">{initialProduct.rejectionReason}</p>
-        </div>
-      ) : null}
-
-      {error ? <ErrorMessage message={error} /> : null}
-
-      <Card className="space-y-5">
-        <div>
-          <Input
-            label="Product Name"
-            value={name}
-            disabled={isReadOnly}
-            onChange={(e) => {
-              setName(e.target.value);
-              setDirty(true);
-            }}
-            placeholder="Example Wireless Earbuds"
-            required
-          />
-          {fieldErrors.name ? (
-            <p className="mt-1 text-xs text-rose-600">{fieldErrors.name}</p>
-          ) : null}
-        </div>
-
-        <Input
-          label="Short Description (optional)"
-          value={shortDescription}
-          disabled={isReadOnly}
-          onChange={(e) => {
-            setShortDescription(e.target.value);
-            setDirty(true);
-          }}
-          placeholder="Concise summary shown in product listings"
-        />
-
-        <div>
-          <label htmlFor="prodDesc" className="mb-1 block text-sm font-medium text-slate-700">
-            Description
-          </label>
-          <textarea
-            id="prodDesc"
-            rows={4}
-            disabled={isReadOnly}
-            value={description}
-            onChange={(e) => {
-              setDescription(e.target.value);
-              setDirty(true);
-            }}
-            placeholder="Describe key features, material, and contents..."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
-          />
-          {fieldErrors.description ? (
-            <p className="mt-1 text-xs text-rose-600">{fieldErrors.description}</p>
-          ) : null}
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="prodCat" className="mb-1 block text-sm font-medium text-slate-700">
-              Category
-            </label>
-            <select
-              id="prodCat"
-              disabled={isReadOnly}
-              value={categoryId}
-              onChange={(e) => {
-                setCategoryId(e.target.value);
-                setDirty(true);
-              }}
-              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-            >
-              <option value="">Select category...</option>
-              {categories.map((c) => {
-                const cid = c.id ?? c._id ?? '';
-                return (
-                  <option key={cid} value={cid}>
-                    {c.name}
-                  </option>
-                );
-              })}
-            </select>
-            {fieldErrors.categoryId ? (
-              <p className="mt-1 text-xs text-rose-600">{fieldErrors.categoryId}</p>
-            ) : null}
-          </div>
-          <div>
-            <label htmlFor="prodBrand" className="mb-1 block text-sm font-medium text-slate-700">
-              Brand (optional)
-            </label>
-            <select
-              id="prodBrand"
-              disabled={isReadOnly}
-              value={brandId}
-              onChange={(e) => {
-                setBrandId(e.target.value);
-                setDirty(true);
-              }}
-              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-            >
-              <option value="">No brand</option>
-              {brands.map((b) => {
-                const bid = b.id ?? b._id ?? '';
-                return (
-                  <option key={bid} value={bid}>
-                    {b.name}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        </div>
-
-        <ProductImageManager
-          accessToken={accessToken}
-          value={images}
-          disabled={isReadOnly || busy}
-          onChange={(next) => {
-            setImages(next);
-            setDirty(true);
-          }}
-        />
-
-        <div className="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
-          <Input
-            label="SEO Title (optional)"
-            value={seoTitle}
-            disabled={isReadOnly}
-            onChange={(e) => {
-              setSeoTitle(e.target.value);
-              setDirty(true);
-            }}
-          />
-          <Input
-            label="SEO Description (optional)"
-            value={seoDescription}
-            disabled={isReadOnly}
-            onChange={(e) => {
-              setSeoDescription(e.target.value);
-              setDirty(true);
-            }}
-          />
-        </div>
-
-        {!isReadOnly ? (
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
-            <Button variant="outline" disabled={busy} onClick={() => saveProduct(false)}>
-              {busy ? 'Saving...' : mode === 'create' ? 'Save Draft' : 'Save Changes'}
-            </Button>
-            {canSubmitForApproval ? (
-              <Button disabled={busy} onClick={() => saveProduct(true)}>
-                {busy
-                  ? 'Submitting...'
-                  : initialProduct?.approvalStatus === 'REJECTED'
-                    ? 'Resubmit for Approval'
-                    : 'Submit for Approval'}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </Card>
-    </div>
-  );
-}
-
-export function AddProductPage() {
-  return <ProductForm mode="create" />;
-}
-
-export function EditProductPage() {
-  const { id } = useParams<{ id: string }>();
-  const accessToken = useSellerAuthStore((s) => s.accessToken);
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ['seller', 'product', id],
-    enabled: Boolean(accessToken && id),
+  const { data: deliveryData } = useQuery({
+    queryKey: ['seller', 'serviceability'],
+    enabled: Boolean(accessToken),
     queryFn: () =>
-      apiClient.get<{ success: boolean; data: SellerProductRecord }>(
-        `/seller/products/${id}`,
-        accessToken ?? undefined,
-      ),
+      apiClient.get<{
+        success: boolean;
+        data: Array<{ id: string; pinCodes: string[]; shippingChargePaise: number; estimatedMinDays: number; estimatedMaxDays: number }>;
+      }>('/seller/serviceability', accessToken ?? undefined),
   });
 
+  const workspace = data?.data;
+  const product = workspace?.product;
+  const simpleListing = workspace?.listings.find((l) => !l.variantId) ?? workspace?.listings[0];
+  const simpleInv = simpleListing
+    ? workspace?.inventory.find((i) => i.listingId === simpleListing._id)
+    : undefined;
+
+  const [hydratedId, setHydratedId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [shortDescription, setShortDescription] = useState('');
+  const [description, setDescription] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [brandId, setBrandId] = useState('');
+  const [warranty, setWarranty] = useState('');
+  const [specsText, setSpecsText] = useState('');
+  const [seoTitle, setSeoTitle] = useState('');
+  const [seoDescription, setSeoDescription] = useState('');
+  const [images, setImages] = useState<ManagedProductImage[]>([]);
+  const [sku, setSku] = useState('');
+  const [mrpInr, setMrpInr] = useState('');
+  const [priceInr, setPriceInr] = useState('');
+  const [stock, setStock] = useState('0');
+  const [safetyStock, setSafetyStock] = useState('5');
+  const [returnWindowDays, setReturnWindowDays] = useState('7');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    if (!workspace || !product) return;
+    const pid = productIdOf(product);
+    if (hydratedId === pid) return;
+    setName(product.name ?? '');
+    setShortDescription(product.shortDescription ?? '');
+    setDescription(product.description ?? '');
+    setCategoryId(product.categoryId ?? '');
+    setBrandId(product.brandId ?? '');
+    const attrs = product.attributes ?? {};
+    setWarranty(attrs.warranty !== undefined ? String(attrs.warranty) : '');
+    const specLines = Object.entries(attrs)
+      .filter(([k]) => k !== 'warranty')
+      .map(([k, v]) => `${k}: ${String(v)}`);
+    setSpecsText(specLines.join('\n'));
+    setSeoTitle(product.seoTitle ?? '');
+    setSeoDescription(product.seoDescription ?? '');
+    setImages(
+      (product.imageAssetIds ?? []).map((assetId, idx) => ({
+        key: `existing-${assetId}-${idx}`,
+        assetId,
+        filename: `Product image ${idx + 1}`,
+        status: 'ready',
+      })),
+    );
+    if (simpleListing) {
+      setSku(simpleListing.sellerSku ?? '');
+      setMrpInr(String(simpleListing.mrpPaise / 100));
+      setPriceInr(String(simpleListing.sellingPricePaise / 100));
+      setReturnWindowDays(String(simpleListing.returnWindowDays ?? 7));
+    }
+    if (simpleInv) {
+      setStock(String(simpleInv.availableQuantity ?? 0));
+      setSafetyStock(String(simpleInv.safetyStock ?? 5));
+    }
+    setHydratedId(pid);
+    setDirty(false);
+  }, [workspace, product, simpleListing, simpleInv, hydratedId]);
+
   if (isLoading) return <Skeleton className="h-96 w-full" />;
-  if (isError || !data?.data) {
+  if (isError || !workspace || !product) {
     return (
       <EmptyState
         title="Product not found"
@@ -642,17 +457,334 @@ export function EditProductPage() {
     );
   }
 
+  const pid = productIdOf(product);
+  const categories = catData?.data ?? [];
+  const brands = brandData?.data ?? [];
+  const deliveryRules = deliveryData?.data ?? [];
+  const hasVariants = workspace.variants.length > 0;
+  const canEditDirectly = product.approvalStatus === 'DRAFT' || product.approvalStatus === 'REJECTED';
+  const isApproved = product.approvalStatus === 'APPROVED';
+  const isPending = product.approvalStatus === 'PENDING_APPROVAL';
+
+  const handleSave = async (submitForApproval: boolean) => {
+    if (!accessToken || !canEditDirectly || busy) return;
+    setError(null);
+    setSuccessMsg(null);
+
+    if (name.trim().length < 2) return setError('Enter a product name (at least 2 characters).');
+    if (description.trim().length < 10) return setError('Enter a description (at least 10 characters).');
+    if (!categoryId) return setError('Select a category.');
+    if (images.some((i) => i.status === 'uploading')) return setError('Wait for image uploads to finish.');
+    if (images.some((i) => i.status === 'failed')) return setError('Remove or retry failed image uploads.');
+
+    const readyIds = Array.from(
+      new Set(images.filter((i) => i.status === 'ready' && i.assetId).map((i) => i.assetId!)),
+    );
+
+    const attributes: Record<string, string> = {};
+    if (warranty.trim()) attributes.warranty = warranty.trim();
+    for (const line of specsText.split('\n')) {
+      const idx = line.indexOf(':');
+      if (idx > 0) {
+        const k = line.slice(0, idx).trim();
+        const v = line.slice(idx + 1).trim();
+        if (k && v) attributes[k] = v;
+      }
+    }
+
+    if (!hasVariants) {
+      const mrp = Number(mrpInr);
+      const price = Number(priceInr);
+      if (!Number.isFinite(mrp) || mrp <= 0) return setError('Enter a valid MRP.');
+      if (!Number.isFinite(price) || price <= 0 || price > mrp) {
+        return setError('Selling price must be positive and cannot exceed MRP.');
+      }
+    }
+
+    setBusy(true);
+    try {
+      await apiClient.patch(
+        `/seller/products/${pid}/unified`,
+        {
+          name: name.trim(),
+          shortDescription: shortDescription.trim() || undefined,
+          description: description.trim(),
+          categoryId,
+          brandId: brandId || null,
+          attributes,
+          imageAssetIds: readyIds,
+          seoTitle: seoTitle.trim() || undefined,
+          seoDescription: seoDescription.trim() || undefined,
+          submitForApproval,
+          simpleOffer: !hasVariants
+            ? {
+                listingId: simpleListing?._id,
+                sellerSku: sku.trim().toUpperCase(),
+                sellingPricePaise: Math.round(Number(priceInr) * 100),
+                mrpPaise: Math.round(Number(mrpInr) * 100),
+                availableQuantity: Math.max(0, Math.floor(Number(stock || 0))),
+                safetyStock: Math.max(0, Math.floor(Number(safetyStock || 5))),
+                returnWindowDays: Math.max(0, Math.min(60, Math.floor(Number(returnWindowDays || 7)))),
+              }
+            : undefined,
+        },
+        accessToken,
+      );
+      setDirty(false);
+      await qc.invalidateQueries({ queryKey: ['seller', 'product-workspace', id] });
+      await qc.invalidateQueries({ queryKey: ['seller', 'products'] });
+      await qc.invalidateQueries({ queryKey: ['seller', 'listings'] });
+      await qc.invalidateQueries({ queryKey: ['seller', 'inventory'] });
+      setSuccessMsg(submitForApproval ? 'Product saved and submitted for approval.' : 'All changes saved.');
+      if (submitForApproval) {
+        navigate('/products');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save changes.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      <ProductForm mode="edit" initialProduct={data.data} />
-      {data.data.approvalStatus === 'APPROVED' ? (
-        <RevisionRequestCard product={data.data} />
+    <div className="mx-auto max-w-5xl space-y-6 pb-12">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900">
+              {isApproved ? 'Manage Product' : isPending ? 'Product Under Review' : 'Edit Product Workspace'}
+            </h1>
+            <Badge tone={statusBadgeTone(product.approvalStatus)}>{product.approvalStatus}</Badge>
+          </div>
+          <p className="text-sm text-slate-600">
+            {isApproved
+              ? 'Update your own pricing and stock below, or request a moderated catalogue revision.'
+              : isPending
+                ? 'This product is awaiting administrator review. Editing is paused until review completes.'
+                : 'Edit details, images, specifications, warranty, pricing, SKU, stock, and return settings in one place.'}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => {
+            if (!dirty || window.confirm('You have unsaved changes. Leave without saving?')) {
+              navigate('/products');
+            }
+          }}
+        >
+          Back to Products
+        </Button>
+      </div>
+
+      {product.approvalStatus === 'REJECTED' ? (
+        <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          <p className="font-semibold">Previous submission rejected</p>
+          <p className="mt-0.5">{formatRejectionReason(product.rejectionReason)}</p>
+        </div>
       ) : null}
+
+      {error ? <ErrorMessage message={error} /> : null}
+      {successMsg ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+          {successMsg}
+        </div>
+      ) : null}
+
+      {/* 1. Basic Information & Specifications */}
+      <Card className="space-y-4">
+        <h2 className="text-base font-semibold text-slate-900">1. Basic Information &amp; Specifications</h2>
+        <Input label="Product Name" value={name} disabled={!canEditDirectly} onChange={(e) => { setName(e.target.value); setDirty(true); }} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="eCat" className="mb-1 block text-sm font-medium text-slate-700">Category</label>
+            <select id="eCat" value={categoryId} disabled={!canEditDirectly} onChange={(e) => { setCategoryId(e.target.value); setDirty(true); }} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50">
+              <option value="">Select category...</option>
+              {categories.map((c) => {
+                const cid = c.id ?? c._id ?? '';
+                return <option key={cid} value={cid}>{c.name}</option>;
+              })}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="eBrand" className="mb-1 block text-sm font-medium text-slate-700">Brand</label>
+            <select id="eBrand" value={brandId} disabled={!canEditDirectly} onChange={(e) => { setBrandId(e.target.value); setDirty(true); }} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50">
+              <option value="">Unbranded / No brand</option>
+              {brands.map((b) => {
+                const bid = b.id ?? b._id ?? '';
+                return <option key={bid} value={bid}>{b.name}</option>;
+              })}
+            </select>
+          </div>
+        </div>
+        <Input label="Short Description" value={shortDescription} disabled={!canEditDirectly} onChange={(e) => { setShortDescription(e.target.value); setDirty(true); }} />
+        <div>
+          <label htmlFor="eDesc" className="mb-1 block text-sm font-medium text-slate-700">Full Description</label>
+          <textarea id="eDesc" rows={4} value={description} disabled={!canEditDirectly} onChange={(e) => { setDescription(e.target.value); setDirty(true); }} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="Warranty" value={warranty} disabled={!canEditDirectly} onChange={(e) => { setWarranty(e.target.value); setDirty(true); }} placeholder="e.g. 6 months seller warranty" />
+          <div>
+            <label htmlFor="eSpecs" className="mb-1 block text-sm font-medium text-slate-700">Specifications (Key: Value per line)</label>
+            <textarea id="eSpecs" rows={3} value={specsText} disabled={!canEditDirectly} onChange={(e) => { setSpecsText(e.target.value); setDirty(true); }} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50" />
+          </div>
+        </div>
+      </Card>
+
+      {/* 2. Images */}
+      <Card>
+        <h2 className="mb-3 text-base font-semibold text-slate-900">2. Product Images</h2>
+        <ProductImageManager
+          accessToken={accessToken}
+          value={images}
+          disabled={!canEditDirectly || busy}
+          onChange={(next) => { setImages(next); setDirty(true); }}
+        />
+      </Card>
+
+      {/* 3. Pricing, Variants & Inventory */}
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">
+            3. {hasVariants ? `Variants, Pricing & Inventory (${workspace.variants.length})` : 'Pricing, SKU & Inventory'}
+          </h2>
+          {isApproved ? (
+            <div className="flex gap-2">
+              <Link to="/listings"><Button size="sm" variant="outline">Manage in Listings</Button></Link>
+              <Link to="/inventory"><Button size="sm" variant="outline">Adjust Stock</Button></Link>
+            </div>
+          ) : null}
+        </div>
+
+        {hasVariants ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Variant</th>
+                  <th className="px-3 py-2">SKU</th>
+                  <th className="px-3 py-2">MRP / Price</th>
+                  <th className="px-3 py-2">Available</th>
+                  <th className="px-3 py-2">Reserved</th>
+                  <th className="px-3 py-2">Listing</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {workspace.variants.map((v) => {
+                  const l = workspace.listings.find((x) => x.variantId === v._id);
+                  const inv = l ? workspace.inventory.find((x) => x.listingId === l._id) : undefined;
+                  return (
+                    <tr key={v._id}>
+                      <td className="px-3 py-2 font-medium text-slate-900">
+                        {[v.colour, v.size, v.weightOrVolume].filter(Boolean).join(' / ') || v.variantCode}
+                      </td>
+                      <td className="px-3 py-2 font-mono">{l?.sellerSku ?? '—'}</td>
+                      <td className="px-3 py-2">
+                        {l ? `${formatPaiseToInr(l.sellingPricePaise)} / ${formatPaiseToInr(l.mrpPaise)}` : '—'}
+                      </td>
+                      <td className="px-3 py-2 font-semibold">{inv?.availableQuantity ?? 0}</td>
+                      <td className="px-3 py-2">{inv?.reservedQuantity ?? 0}</td>
+                      <td className="px-3 py-2">
+                        {l ? <Badge tone={statusBadgeTone(l.listingStatus)}>{l.listingStatus}</Badge> : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Input label="Seller SKU" value={sku} disabled={!canEditDirectly} onChange={(e) => { setSku(e.target.value); setDirty(true); }} />
+            <Input label="MRP (₹)" type="number" min="0" value={mrpInr} disabled={!canEditDirectly} onChange={(e) => { setMrpInr(e.target.value); setDirty(true); }} />
+            <Input
+              label={`Selling Price (₹)${discountPct(priceInr, mrpInr) > 0 ? ` — ${discountPct(priceInr, mrpInr)}% off` : ''}`}
+              type="number"
+              min="0"
+              value={priceInr}
+              disabled={!canEditDirectly}
+              onChange={(e) => { setPriceInr(e.target.value); setDirty(true); }}
+            />
+            <Input label="Available Stock" type="number" min="0" value={stock} disabled={!canEditDirectly} onChange={(e) => { setStock(e.target.value); setDirty(true); }} />
+            <Input label="Low-Stock Threshold" type="number" min="0" value={safetyStock} disabled={!canEditDirectly} onChange={(e) => { setSafetyStock(e.target.value); setDirty(true); }} />
+            <Input label="Return Window (Days)" type="number" min="0" max="60" value={returnWindowDays} disabled={!canEditDirectly} onChange={(e) => { setReturnWindowDays(e.target.value); setDirty(true); }} />
+            {simpleInv && simpleInv.reservedQuantity > 0 ? (
+              <p className="text-xs text-amber-700 sm:col-span-3">
+                Reserved in active orders: {simpleInv.reservedQuantity} units (protected from edits).
+              </p>
+            ) : null}
+          </div>
+        )}
+      </Card>
+
+      {/* 4. Delivery & SEO */}
+      <Card className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-900">4. Delivery &amp; SEO</h2>
+          <Link to="/settings/delivery" className="text-xs font-medium text-indigo-600 hover:underline">Manage PIN Rules</Link>
+        </div>
+        {deliveryRules.length === 0 ? (
+          <p className="text-xs text-amber-700">No delivery rules configured yet.</p>
+        ) : (
+          <div className="space-y-1.5 text-xs">
+            {deliveryRules.map((r) => (
+              <div key={r.id} className="flex flex-wrap justify-between rounded-lg bg-slate-50 px-3 py-2">
+                <span className="font-mono text-slate-700">PINs: {r.pinCodes.join(', ')}</span>
+                <span className="font-semibold text-slate-900">
+                  {formatPaiseToInr(r.shippingChargePaise)} · {r.estimatedMinDays}–{r.estimatedMaxDays} days
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="SEO Title" value={seoTitle} disabled={!canEditDirectly} onChange={(e) => { setSeoTitle(e.target.value); setDirty(true); }} />
+          <Input label="SEO Description" value={seoDescription} disabled={!canEditDirectly} onChange={(e) => { setSeoDescription(e.target.value); setDirty(true); }} />
+        </div>
+      </Card>
+
+      {/* 5. Review & Save */}
+      {canEditDirectly ? (
+        <Card className="space-y-4">
+          <h2 className="text-base font-semibold text-slate-900">5. Review &amp; Save</h2>
+          <div className="grid gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-4">
+            <div><span className="text-[11px] uppercase text-slate-500">Product</span><p className="font-semibold">{name || '—'}</p></div>
+            <div><span className="text-[11px] uppercase text-slate-500">Images</span><p className="font-semibold">{images.filter((i) => i.status === 'ready').length}/{MAX_PRODUCT_IMAGES}</p></div>
+            {!hasVariants ? (
+              <>
+                <div><span className="text-[11px] uppercase text-slate-500">SKU</span><p className="font-mono text-xs font-semibold">{sku || '—'}</p></div>
+                <div><span className="text-[11px] uppercase text-slate-500">Price / Stock</span><p className="font-semibold">{priceInr ? `₹${priceInr}` : '—'} · {stock} units</p></div>
+              </>
+            ) : (
+              <div><span className="text-[11px] uppercase text-slate-500">Variants</span><p className="font-semibold">{workspace.variants.length}</p></div>
+            )}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => void handleSave(false)}>
+              {busy ? 'Saving...' : 'Save Changes'}
+            </Button>
+            <Button disabled={busy} onClick={() => void handleSave(true)}>
+              {busy
+                ? 'Submitting...'
+                : product.approvalStatus === 'REJECTED'
+                  ? 'Save & Resubmit for Approval'
+                  : 'Save & Submit for Approval'}
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+
+      {isApproved ? <RevisionRequestCard product={product} revisions={workspace.revisions} /> : null}
     </div>
   );
 }
 
-function RevisionRequestCard({ product }: { product: SellerProductRecord }) {
+function RevisionRequestCard({
+  product,
+  revisions,
+}: {
+  product: SellerProductRecord;
+  revisions: WorkspacePayload['revisions'];
+}) {
   const accessToken = useSellerAuthStore((s) => s.accessToken);
   const qc = useQueryClient();
   const pid = productIdOf(product);
@@ -677,7 +809,7 @@ function RevisionRequestCard({ product }: { product: SellerProductRecord }) {
       setErrMsg(null);
       setMsg('Revision request submitted for administrator review. Live product stays unchanged until approved.');
       setReason('');
-      void qc.invalidateQueries({ queryKey: ['seller', 'products'] });
+      void qc.invalidateQueries({ queryKey: ['seller', 'product-workspace', pid] });
     },
     onError: (e) => {
       setMsg(null);
@@ -686,11 +818,11 @@ function RevisionRequestCard({ product }: { product: SellerProductRecord }) {
   });
 
   return (
-    <Card className="mx-auto max-w-4xl space-y-4">
+    <Card className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold text-slate-900">Request Catalogue Revision</h2>
         <p className="text-xs text-slate-600">
-          Updates to approved shared product details require admin approval. The live listing remains active while reviewed.
+          Updates to approved shared product details require admin approval. Live listings remain active while reviewed.
         </p>
       </div>
       {errMsg ? <ErrorMessage message={errMsg} /> : null}
@@ -706,6 +838,24 @@ function RevisionRequestCard({ product }: { product: SellerProductRecord }) {
           {submitRev.isPending ? 'Submitting...' : 'Submit Revision Request'}
         </Button>
       </div>
+
+      {revisions.length > 0 ? (
+        <div className="space-y-2 border-t border-slate-200 pt-3">
+          <p className="text-xs font-semibold uppercase text-slate-500">Revision History</p>
+          {revisions.map((r) => (
+            <div key={r._id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs">
+              <div>
+                <Badge tone={statusBadgeTone(r.status)}>{r.status}</Badge>
+                {r.reason ? <span className="ml-2 text-slate-700">{r.reason}</span> : null}
+                {r.status === 'REJECTED' ? (
+                  <p className="mt-0.5 text-rose-700">Reason: {formatRejectionReason(r.rejectionReason)}</p>
+                ) : null}
+              </div>
+              <span className="text-slate-500">{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </Card>
   );
 }
@@ -770,7 +920,7 @@ export function SellerListingsPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Seller Listings &amp; Pricing</h1>
-          <p className="text-sm text-slate-600">Manage your offers, SKUs, prices, and activation status without touching raw database IDs.</p>
+          <p className="text-sm text-slate-600">Manage your offers, SKUs, prices, and activation status without raw database IDs.</p>
         </div>
         <Link to="/products/new"><Button>Add Product / Sell Existing</Button></Link>
       </div>

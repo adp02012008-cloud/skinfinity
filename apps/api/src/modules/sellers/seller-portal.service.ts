@@ -36,6 +36,7 @@ import type {
   UpdateProductDto,
   UpdateSellerProfileDto,
   UpdateStaffRoleDto,
+  UpdateUnifiedProductDto,
   UpsertServiceabilityDto,
 } from './dto/seller-portal.dto';
 import type { SellerKycDocument } from './schemas/seller-document.schema';
@@ -671,6 +672,181 @@ export class SellerPortalService {
       ? await inventoryModel.find({ sellerId, listingId: { $in: listingIds } }).lean()
       : [];
     return { product, variants, listings, inventory: inventories, revisions };
+  }
+
+  async updateUnifiedProduct(ctx: SellerRequestContext, productId: Types.ObjectId, dto: UpdateUnifiedProductDto) {
+    const { productModel, listingModel, inventoryModel, movementModel, notificationModel } = this.requireModels();
+    const sellerId = new Types.ObjectId(ctx.sellerId);
+    const userId = new Types.ObjectId(ctx.userId);
+    const product = await this.getProduct(ctx, productId);
+
+    if (product.approvalStatus !== 'DRAFT' && product.approvalStatus !== 'REJECTED') {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Only DRAFT or REJECTED products can be edited directly. Use Revisions for APPROVED products.',
+      });
+    }
+
+    const update: Record<string, unknown> = {};
+    const unset: Record<string, 1> = {};
+    if (dto.name !== undefined) update.name = dto.name.trim();
+    if (dto.description !== undefined) update.description = dto.description.trim();
+    if (dto.shortDescription !== undefined) update.shortDescription = dto.shortDescription.trim();
+    if (dto.categoryId !== undefined) update.categoryId = new Types.ObjectId(dto.categoryId);
+    if (dto.brandId !== undefined) {
+      if (dto.brandId) update.brandId = new Types.ObjectId(dto.brandId);
+      else unset.brandId = 1;
+    }
+    if (dto.attributes !== undefined) update.attributes = dto.attributes;
+    if (dto.seoTitle !== undefined) update.seoTitle = dto.seoTitle.trim();
+    if (dto.seoDescription !== undefined) update.seoDescription = dto.seoDescription.trim();
+    if (dto.imageAssetIds !== undefined) {
+      const validatedImageIds = assertValidProductImageIds(dto.imageAssetIds);
+      const checked: Types.ObjectId[] = [];
+      for (const rawId of validatedImageIds) {
+        checked.push(await this.assertOwnedReadyFile(rawId, ctx));
+      }
+      update.imageAssetIds = checked;
+    }
+
+    if (dto.simpleOffer) {
+      assertValidListingPricing(dto.simpleOffer.sellingPricePaise, dto.simpleOffer.mrpPaise);
+      const targetSku = dto.simpleOffer.sellerSku?.trim().toUpperCase();
+      let listing = dto.simpleOffer.listingId
+        ? await listingModel.findOne({ _id: new Types.ObjectId(dto.simpleOffer.listingId), productId: product._id, sellerId })
+        : await listingModel.findOne({ productId: product._id, sellerId, variantId: null });
+
+      if (targetSku) {
+        const collision = await listingModel.findOne({
+          sellerId,
+          sellerSku: targetSku,
+          ...(listing ? { _id: { $ne: listing._id } } : {}),
+        }).select('_id').lean();
+        if (collision) {
+          throw new ConflictException({
+            code: ERROR_CODES.CONFLICT,
+            message: `Seller SKU "${targetSku}" is already used by another listing in your store.`,
+          });
+        }
+      }
+
+      if (listing) {
+        await listingModel.updateOne(
+          { _id: listing._id },
+          {
+            $set: {
+              sellingPricePaise: dto.simpleOffer.sellingPricePaise,
+              mrpPaise: dto.simpleOffer.mrpPaise,
+              ...(targetSku ? { sellerSku: targetSku } : {}),
+              ...(dto.simpleOffer.returnWindowDays !== undefined
+                ? { returnWindowDays: Math.max(0, Math.min(60, Math.floor(dto.simpleOffer.returnWindowDays))) }
+                : {}),
+            },
+          },
+        );
+      } else {
+        listing = await listingModel.create({
+          sellerId,
+          productId: product._id,
+          variantId: null,
+          sellerSku: targetSku || `${slugifyProductName(dto.name ?? product.name).toUpperCase().slice(0, 8) || 'SKU'}-01`,
+          sellingPricePaise: dto.simpleOffer.sellingPricePaise,
+          mrpPaise: dto.simpleOffer.mrpPaise,
+          currency: 'INR',
+          listingStatus: 'DRAFT',
+          fulfilmentType: 'SELLER_MANAGED',
+          returnWindowDays: Math.max(0, Math.min(60, Math.floor(dto.simpleOffer.returnWindowDays ?? 7))),
+        });
+      }
+
+      if (listing) {
+        let inv = await inventoryModel.findOne({ sellerId, listingId: listing._id });
+        const desiredQty = dto.simpleOffer.availableQuantity !== undefined
+          ? Math.max(0, Math.floor(dto.simpleOffer.availableQuantity))
+          : undefined;
+        const desiredSafety = dto.simpleOffer.safetyStock !== undefined
+          ? Math.max(0, Math.floor(dto.simpleOffer.safetyStock))
+          : undefined;
+
+        if (!inv) {
+          const initialQty = desiredQty ?? 0;
+          inv = await inventoryModel.create({
+            sellerId,
+            listingId: listing._id,
+            availableQuantity: initialQty,
+            reservedQuantity: 0,
+            safetyStock: desiredSafety ?? 5,
+            version: 1,
+          });
+          if (initialQty > 0) {
+            await movementModel.create({
+              inventoryId: inv._id,
+              sellerId,
+              listingId: listing._id,
+              movementType: 'STOCK_ADD',
+              quantity: initialQty,
+              previousQuantity: 0,
+              newQuantity: initialQty,
+              reason: 'Initial stock set in product workspace',
+              performedBy: userId,
+            });
+          }
+        } else {
+          if (desiredSafety !== undefined && desiredSafety !== inv.safetyStock) {
+            await inventoryModel.updateOne({ _id: inv._id }, { $set: { safetyStock: desiredSafety } });
+          }
+          if (desiredQty !== undefined && desiredQty !== inv.availableQuantity) {
+            const delta = desiredQty - inv.availableQuantity;
+            const prevQty = inv.availableQuantity;
+            const updatedInv = await inventoryModel.findOneAndUpdate(
+              { _id: inv._id, sellerId, availableQuantity: prevQty },
+              { $inc: { availableQuantity: delta, version: 1 } },
+              { new: true },
+            );
+            if (updatedInv) {
+              await movementModel.create({
+                inventoryId: updatedInv._id,
+                sellerId,
+                listingId: listing._id,
+                movementType: delta > 0 ? 'STOCK_ADD' : 'STOCK_REMOVE',
+                quantity: Math.abs(delta),
+                previousQuantity: prevQty,
+                newQuantity: updatedInv.availableQuantity,
+                reason: 'Updated in unified product workspace',
+                performedBy: userId,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    if (dto.submitForApproval) {
+      assertProductSubmittable(product.approvalStatus, ctx.sellerVerificationStatus);
+      update.approvalStatus = 'PENDING_APPROVAL';
+      unset.rejectionReason = 1;
+    }
+
+    const updateDoc: Record<string, unknown> = {};
+    if (Object.keys(update).length > 0) updateDoc.$set = update;
+    if (Object.keys(unset).length > 0) updateDoc.$unset = unset;
+    if (Object.keys(updateDoc).length > 0) {
+      await productModel.findByIdAndUpdate(product._id, updateDoc, { new: true });
+    }
+
+    if (dto.submitForApproval) {
+      await notificationModel.create({
+        recipientUserId: userId,
+        sellerId,
+        notificationType: 'PRODUCT_SUBMITTED',
+        title: 'Product Submitted',
+        message: `"${dto.name?.trim() || product.name}" has been submitted for admin approval.`,
+        resourceType: 'products',
+        resourceId: product._id,
+      });
+    }
+
+    return this.getProductWorkspace(ctx, product._id);
   }
 
   async createProductRevision(ctx: SellerRequestContext, productId: Types.ObjectId, dto: CreateProductRevisionDto) {

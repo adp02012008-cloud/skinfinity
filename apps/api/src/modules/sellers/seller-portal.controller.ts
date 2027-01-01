@@ -16,6 +16,7 @@ import {
   UpdateProductDto,
   UpdateSellerProfileDto,
   UpdateStaffRoleDto,
+  UpdateUnifiedProductDto,
   UpsertServiceabilityDto,
 } from './dto/seller-portal.dto';
 import { SellerContextGuard, type SellerRequestContext } from './seller-context.guard';
@@ -124,6 +125,16 @@ export class SellerPortalController {
   @Get('seller/products/:id/workspace')
   async getProductWorkspace(@CurrentUser() ctx: SellerRequestContext, @Param('id', ParseObjectIdPipe) id: Types.ObjectId) {
     return { success: true, data: await this.service.getProductWorkspace(ctx, id) };
+  }
+
+  @UseGuards(SellerContextGuard)
+  @Patch('seller/products/:id/unified')
+  async updateUnifiedProduct(
+    @CurrentUser() ctx: SellerRequestContext,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Body() dto: UpdateUnifiedProductDto,
+  ) {
+    return { success: true, data: await this.service.updateUnifiedProduct(ctx, id, dto) };
   }
 
   @UseGuards(SellerContextGuard)

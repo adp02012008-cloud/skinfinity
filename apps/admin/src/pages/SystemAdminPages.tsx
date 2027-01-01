@@ -129,6 +129,24 @@ export function AdminAuditLogsPage() {
   );
 }
 
+export function AdminDeferredFeaturePage({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
+          <p className="text-sm text-slate-600">{description}</p>
+        </div>
+        <Badge tone="warning">Deferred / Pre-Launch</Badge>
+      </div>
+      <EmptyState
+        title="Not yet implemented"
+        description="This module is intentionally deferred for a future release and is kept separate from the main dashboard to avoid misleading status indicators."
+      />
+    </div>
+  );
+}
+
 export function AdminSettingsPage() {
   const accessToken = useAdminAuthStore((s) => s.accessToken);
   const qc = useQueryClient();

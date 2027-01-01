@@ -49,15 +49,21 @@ export function SellerProductsPage() {
   const qc = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['seller', 'products'],
+    queryKey: ['seller', 'products', search, statusFilter],
     enabled: Boolean(accessToken),
-    queryFn: () =>
-      apiClient.get<{ success: boolean; data: SellerProductRecord[] }>(
-        '/seller/products',
+    queryFn: () => {
+      const qs = new URLSearchParams({ limit: '50' });
+      if (search.trim()) qs.set('search', search.trim());
+      if (statusFilter) qs.set('status', statusFilter);
+      return apiClient.get<{ success: boolean; data: SellerProductRecord[] }>(
+        `/seller/products?${qs.toString()}`,
         accessToken ?? undefined,
-      ),
+      );
+    },
   });
 
   const submit = useMutation({
@@ -98,6 +104,33 @@ export function SellerProductsPage() {
       </div>
 
       {actionError ? <ErrorMessage message={actionError} /> : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          placeholder="Search products by name..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="max-w-xs"
+        />
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+        >
+          <option value="">All Statuses</option>
+          <option value="DRAFT">DRAFT</option>
+          <option value="PENDING_APPROVAL">PENDING_APPROVAL</option>
+          <option value="APPROVED">APPROVED</option>
+          <option value="REJECTED">REJECTED</option>
+          <option value="ARCHIVED">ARCHIVED</option>
+        </select>
+        {(search || statusFilter) ? (
+          <Button size="sm" variant="outline" onClick={() => { setSearch(''); setStatusFilter(''); }}>
+            Clear
+          </Button>
+        ) : null}
+      </div>
 
       {isLoading ? (
         <Skeleton className="h-40 w-full" />

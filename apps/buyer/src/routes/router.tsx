@@ -13,8 +13,8 @@ const BuyerAddressesPage = lazy(() => import('../pages/AccountPages').then((m) =
 const BuyerSecurityPage = lazy(() => import('../pages/AccountPages').then((m) => ({ default: m.BuyerSecurityPage })));
 const BuyerSessionsPage = lazy(() => import('../pages/AccountPages').then((m) => ({ default: m.BuyerSessionsPage })));
 const BrandsPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.BrandsPage })));
-const CatalogueSectionPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.CatalogueSectionPage })));
 const CategoriesPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.CategoriesPage })));
+const OffersPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.OffersPage })));
 const InfoPolicyPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.InfoPolicyPage })));
 const ProductDetailPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.ProductDetailPage })));
 const ProductsPage = lazy(() => import('../pages/CataloguePages').then((m) => ({ default: m.ProductsPage })));
@@ -45,7 +45,7 @@ export const router = createBrowserRouter([
       { path: 'brands', element: <LazyPage><BrandsPage /></LazyPage> },
       { path: 'brand/:slug', element: <LazyPage><ProductsPage title="Brand" description="Eligible products from this brand." /></LazyPage> },
       { path: 'search', element: <LazyPage><SearchPage /></LazyPage> },
-      { path: 'offers', element: <LazyPage><CatalogueSectionPage title="Offers & Promotions" description="Active deals and promotions across Sk infinity." emptyTitle="No active promotions right now" emptyDescription="Check back soon for new offers." /></LazyPage> },
+      { path: 'offers', element: <LazyPage><OffersPage /></LazyPage> },
       { path: 'store/:sellerSlug', element: <LazyPage><ProductsPage title="Seller Storefront" description="Approved products from this seller." /></LazyPage> },
       { path: 'cart', element: <LazyPage><CartPage /></LazyPage> },
       { path: 'checkout', element: <ProtectedBuyerRoute><CheckoutPage /></ProtectedBuyerRoute> },

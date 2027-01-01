@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Badge, Button, Card, EmptyState, Input, Skeleton } from '@marketplace/ui';
 import { formatPaiseToInr } from '@marketplace/utilities';
 import { apiClient } from '../lib/api';
@@ -19,11 +19,18 @@ export function SellerProfilePage() {
   });
   const profile = data?.data;
 
+  useEffect(() => {
+    if (profile) {
+      setStoreName(profile.storeName ?? '');
+      setDescription(profile.description ?? '');
+    }
+  }, [profile]);
+
   const save = useMutation({
     mutationFn: () =>
       apiClient.patch(
         '/seller/profile',
-        { storeName: storeName.trim() || profile?.storeName, description: description.trim() || profile?.description },
+        { storeName: storeName.trim(), description: description.trim() },
         accessToken ?? undefined,
       ),
     onSuccess: () => {
@@ -44,9 +51,9 @@ export function SellerProfilePage() {
         </Badge>
       </div>
       <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-3">
-        <Input label="Store Name" defaultValue={profile?.storeName ?? ''} onChange={(e) => setStoreName(e.target.value)} />
+        <Input label="Store Name" value={storeName} onChange={(e) => setStoreName(e.target.value)} required />
         <Input label="Business Name" value={profile?.businessName ?? ''} disabled />
-        <Input label="Description" defaultValue={profile?.description ?? ''} onChange={(e) => setDescription(e.target.value)} />
+        <Input label="Description" value={description} onChange={(e) => setDescription(e.target.value)} />
         {msg ? <p className="text-xs text-emerald-700">{msg}</p> : null}
         <Button type="submit" disabled={save.isPending}>Save Changes</Button>
       </form>
@@ -165,24 +172,72 @@ export function SellerDeliverySettingsPage() {
 
 export function SellerStaffPage() {
   const accessToken = useSellerAuthStore((s) => s.accessToken);
+  const qc = useQueryClient();
+  const [msg, setMsg] = useState<string | null>(null);
   const { data, isLoading } = useQuery({
     queryKey: ['seller', 'staff'],
     enabled: Boolean(accessToken),
-    queryFn: () => apiClient.get<{ success: boolean; data: Array<{ id: string; sellerRole: string; email?: string; fullName?: string }> }>('/seller/staff', accessToken ?? undefined),
+    queryFn: () =>
+      apiClient.get<{
+        success: boolean;
+        data: Array<{ id: string; sellerRole: string; email?: string | null; fullName?: string | null }>;
+      }>('/seller/staff', accessToken ?? undefined),
+  });
+  const updateRole = useMutation({
+    mutationFn: ({ id, sellerRole }: { id: string; sellerRole: 'SELLER_MANAGER' | 'SELLER_STAFF' }) =>
+      apiClient.patch(`/seller/staff/${id}`, { sellerRole }, accessToken ?? undefined),
+    onSuccess: () => { setMsg('Staff role updated.'); void qc.invalidateQueries({ queryKey: ['seller', 'staff'] }); },
+    onError: (e) => setMsg(e instanceof Error ? e.message : 'Unable to update role.'),
+  });
+  const revoke = useMutation({
+    mutationFn: (id: string) => apiClient.delete(`/seller/staff/${id}`, accessToken ?? undefined),
+    onSuccess: () => { setMsg('Staff member removed.'); void qc.invalidateQueries({ queryKey: ['seller', 'staff'] }); },
+    onError: (e) => setMsg(e instanceof Error ? e.message : 'Unable to remove staff member.'),
   });
   const staff = data?.data ?? [];
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-slate-900">Staff Management</h1>
+      {msg ? <p className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800">{msg}</p> : null}
       {isLoading ? <Skeleton className="h-24 w-full" /> : staff.length === 0 ? (
         <EmptyState title="No additional staff members" description="Only your store owner account currently has access." />
       ) : (
         <div className="space-y-2">
           {staff.map((m) => (
-            <Card key={m.id} className="flex items-center justify-between text-sm">
-              <span>{m.fullName ?? m.email ?? m.id}</span>
-              <Badge tone="info">{m.sellerRole}</Badge>
+            <Card key={m.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div>
+                <p className="font-semibold text-slate-900">{m.fullName || 'Store Member'}</p>
+                {m.email ? <p className="text-xs text-slate-500">{m.email}</p> : null}
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge tone="info">{m.sellerRole}</Badge>
+                {m.sellerRole !== 'SELLER_OWNER' ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        updateRole.mutate({
+                          id: m.id,
+                          sellerRole: m.sellerRole === 'SELLER_MANAGER' ? 'SELLER_STAFF' : 'SELLER_MANAGER',
+                        })
+                      }
+                    >
+                      {m.sellerRole === 'SELLER_MANAGER' ? 'Set Staff' : 'Set Manager'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => {
+                        if (window.confirm('Remove this staff member from your store?')) revoke.mutate(m.id);
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </>
+                ) : null}
+              </div>
             </Card>
           ))}
         </div>

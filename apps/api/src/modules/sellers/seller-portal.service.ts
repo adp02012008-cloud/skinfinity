@@ -1180,7 +1180,29 @@ export class SellerPortalService {
 
   async listStaff(ctx: SellerRequestContext) {
     const { membershipModel } = this.requireModels();
-    return membershipModel.find({ sellerId: new Types.ObjectId(ctx.sellerId), status: { $ne: 'REMOVED' } });
+    const memberships = await membershipModel
+      .find({ sellerId: new Types.ObjectId(ctx.sellerId), status: { $ne: 'REMOVED' } })
+      .lean();
+    const userIds = Array.from(new Set(memberships.map((m) => m.userId?.toString()).filter(Boolean) as string[])).map(
+      (id) => new Types.ObjectId(id),
+    );
+    const users = userIds.length
+      ? await membershipModel.db
+          .collection('users')
+          .find({ _id: { $in: userIds } }, { projection: { fullName: 1, email: 1 } })
+          .toArray()
+      : [];
+    const userMap = new Map(users.map((u) => [u._id.toString(), u]));
+    return memberships.map((m) => {
+      const u = userMap.get(m.userId?.toString() ?? '');
+      return {
+        id: m._id.toString(),
+        sellerRole: m.sellerRole,
+        status: m.status,
+        fullName: (u?.fullName as string | undefined) ?? null,
+        email: (u?.email as string | undefined) ?? null,
+      };
+    });
   }
 
   async updateStaffRole(ctx: SellerRequestContext, membershipId: Types.ObjectId, dto: UpdateStaffRoleDto) {

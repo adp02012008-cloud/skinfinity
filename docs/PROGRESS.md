@@ -420,3 +420,26 @@
 - **Manual Render deploy required**: Yes — deploy latest commit on Render (`skinfinity-api-staging`) and run `pnpm db:indexes` for the new `product_revisions` collection.
 - **Still pending live test**: End-to-end live staging verification (Products A/B/C through Seller → Admin → Buyer + physical phone reinstall + Playwright screenshots) after Render deploy.
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.7C — Systematic Marketplace Corrections & Quality Assurance (Implemented)
+
+- **Audit issues resolved in Phase 19.7C (on top of Phase 19.7B `4afbc4c`)**:
+  - `AUD-008` (Buyer `/offers`): Replaced hardcoded empty placeholder with live `OffersPage` querying `/homepage` (`promotions` & `newArrivals`).
+  - `AUD-012` (Admin `/marketing/banners`, `/reports`): Replaced misleading `<AdminDashboardPage />` aliases with honest `AdminDeferredFeaturePage` views.
+  - `AUD-015` (Seller `/business/staff`): Populated staff `fullName`/`email` in `SellerPortalService.listStaff` (removed raw MongoDB IDs) + added owner-only role toggle (`Set Manager`/`Set Staff`) and `Remove` confirmation.
+  - `AUD-017` (Seller `/business/profile`): Converted `defaultValue` inputs to controlled state synced via `useEffect`.
+  - `AUD-019` (Seller `/products`): Added search input, status filter dropdown, and Clear button wired to existing API query params.
+  - `AUD-020` (Buyer `/account/profile`): Fetched `GET /users/me` on mount to populate saved `fullName` & `phone`.
+  - `AUD-021` (Buyer `/account/security`): Added confirmation prompt before requesting account deletion.
+- **Verified checks**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)**
+  - `pnpm test`: **15/15** API suites (`79/79` tests) · `pnpm audit --prod`: **0 known vulnerabilities**
+  - Updated debug APKs rebuilt for both Seller and Buyer with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1`.
+- **Remaining Commercial-Launch Blockers (honestly deferred on ₹0 budget)**:
+  - `AUD-022`: Email/SMS delivery for self-service password reset & email verification.
+  - `AUD-023`: Application-level KYC encryption at rest + malware/antivirus scanning (keep real KYC blocked on staging).
+  - Live Razorpay / Route payments, refunds, and payouts (remain disabled in staging).
+  - Release signing keystores + Google Play Console registration (not yet performed).
+  - Live end-to-end staging smoke test (Products A/B/C + physical phone `RZCY603ZCGN` + Admin review) after Render deploys latest commit.
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

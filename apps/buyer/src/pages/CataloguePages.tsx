@@ -331,6 +331,56 @@ export function WishlistPage() {
   );
 }
 
+export function OffersPage() {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['buyer', 'homepage'],
+    queryFn: () =>
+      apiClient.get<{
+        success: boolean;
+        data: {
+          promotions?: Array<{ _id?: string; id?: string; title?: string; name?: string; description?: string }>;
+          newArrivals?: ProductSummary[];
+        };
+      }>('/homepage'),
+  });
+  const promotions = data?.data?.promotions ?? [];
+  const arrivals = data?.data?.newArrivals ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Offers &amp; Promotions</h1>
+        <p className="text-sm text-slate-600">Live promotions and latest approved products on Sk infinity.</p>
+      </div>
+      {isLoading ? <Skeleton className="h-40 w-full" /> : isError ? (
+        <Card className="p-4 text-sm text-rose-700">Unable to load offers right now.</Card>
+      ) : (
+        <>
+          {promotions.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {promotions.map((promo, i) => (
+                <Card key={promo.id ?? promo._id ?? i} className="space-y-1">
+                  <Badge tone="success">Active Promotion</Badge>
+                  <h2 className="text-lg font-semibold text-slate-900">{promo.title ?? promo.name ?? 'Special Offer'}</h2>
+                  {promo.description ? <p className="text-sm text-slate-600">{promo.description}</p> : null}
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <EmptyState title="No active promotions right now" description="Explore our latest approved products below." />
+          )}
+          {arrivals.length > 0 ? (
+            <div className="space-y-3">
+              <h2 className="text-lg font-bold text-slate-900">Latest Arrivals</h2>
+              <ProductGrid items={arrivals} />
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function CatalogueSectionPage({
   title,
   description,

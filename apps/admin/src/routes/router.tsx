@@ -27,6 +27,7 @@ const AdminSupportPage = lazy(() => import('../pages/ReturnsSupportPages').then(
 const AdminStoragePage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminStoragePage })));
 const AdminAdministratorsPage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminAdministratorsPage })));
 const AdminAuditLogsPage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminAuditLogsPage })));
+const AdminDeferredFeaturePage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminDeferredFeaturePage })));
 const AdminSettingsPage = lazy(() => import('../pages/SystemAdminPages').then((m) => ({ default: m.AdminSettingsPage })));
 const AdminSystemJobsPage = lazy(() => import('../pages/SystemJobsPage').then((m) => ({ default: m.AdminSystemJobsPage })));
 const AdminDashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.AdminDashboardPage })));
@@ -67,8 +68,8 @@ export const router = createBrowserRouter([
       { path: 'finance/settlements', element: <ProtectedAdminRoute><AdminSettlementsPage /></ProtectedAdminRoute> },
       { path: 'finance/refunds', element: <ProtectedAdminRoute><AdminRefundsPage /></ProtectedAdminRoute> },
       { path: 'finance/reconciliation', element: <ProtectedAdminRoute><AdminSettlementsPage /></ProtectedAdminRoute> },
-      { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminDashboardPage /></ProtectedAdminRoute> },
-      { path: 'reports', element: <ProtectedAdminRoute><AdminDashboardPage /></ProtectedAdminRoute> },
+      { path: 'marketing/banners', element: <ProtectedAdminRoute><AdminDeferredFeaturePage title="Marketing & Banners" description="Promotional banner CMS management for Sk infinity." /></ProtectedAdminRoute> },
+      { path: 'reports', element: <ProtectedAdminRoute><AdminDeferredFeaturePage title="Reports & Analytics" description="Scheduled exports and historical business analytics." /></ProtectedAdminRoute> },
       { path: 'storage', element: <ProtectedAdminRoute><AdminStoragePage /></ProtectedAdminRoute> },
       { path: 'administrators', element: <ProtectedAdminRoute><AdminAdministratorsPage /></ProtectedAdminRoute> },
       { path: 'audit-logs', element: <ProtectedAdminRoute><AdminAuditLogsPage /></ProtectedAdminRoute> },

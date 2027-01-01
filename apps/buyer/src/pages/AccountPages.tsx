@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Input } from '@marketplace/ui';
 import { Bell, HelpCircle, LogOut, MapPin, Package, RotateCcw, Shield, Trash2, User } from 'lucide-react';
@@ -96,6 +96,24 @@ export function BuyerProfilePage() {
   const [fullName, setFullName] = useState(user?.fullName ?? '');
   const [phone, setPhone] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+
+  const { data: meData } = useQuery({
+    queryKey: ['buyer', 'me'],
+    enabled: Boolean(accessToken),
+    queryFn: () =>
+      apiClient.get<{ success: boolean; data: { user?: { fullName?: string; phone?: string }; fullName?: string; phone?: string } }>(
+        '/users/me',
+        accessToken ?? undefined,
+      ),
+  });
+
+  useEffect(() => {
+    const me = meData?.data?.user ?? meData?.data;
+    if (me) {
+      if (me.fullName) setFullName(me.fullName);
+      if (me.phone) setPhone(me.phone);
+    }
+  }, [meData]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,6 +238,9 @@ export function BuyerSecurityPage() {
 
   const requestDeletion = async () => {
     if (!accessToken) return;
+    if (!window.confirm('Are you sure you want to request account deletion? This action will begin account closure.')) {
+      return;
+    }
     try {
       await apiClient.post('/users/me/deletion-request', {}, accessToken);
       setMsg('Account deletion request recorded.');

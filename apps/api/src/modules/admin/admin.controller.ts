@@ -202,6 +202,25 @@ export class AdminController {
     return { success: true, data: await this.service.archiveProduct(actor, id, dto.reason) };
   }
 
+  @RequirePermissions('product.read')
+  @Get('revisions/:revisionId/images/:fileId')
+  async getRevisionImage(
+    @CurrentUser() actor: AuthContext,
+    @Param('revisionId', ParseObjectIdPipe) revisionId: Types.ObjectId,
+    @Param('fileId', ParseObjectIdPipe) fileId: Types.ObjectId,
+    @Res() res: Response,
+  ) {
+    const { asset, stream } = await this.service.getRevisionImageStream(actor, revisionId, fileId);
+    res.setHeader('Content-Type', asset.mimeType);
+    res.setHeader('Content-Length', String(asset.storedSize));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    stream.on('error', () => {
+      if (!res.headersSent) res.status(404).end();
+    });
+    stream.pipe(res);
+  }
+
   @RequirePermissions('product.approve')
   @Post('revisions/:revisionId/approve')
   @HttpCode(HttpStatus.OK)

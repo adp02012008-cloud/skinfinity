@@ -459,6 +459,26 @@ export class AdminService {
     };
   }
 
+  async getRevisionImageStream(actor: AuthContext, revisionId: Types.ObjectId, fileId: Types.ObjectId) {
+    if (!this.revisionModel || !this.storageService) {
+      throw new ServiceUnavailableException({ code: ERROR_CODES.STORAGE_UNAVAILABLE, message: 'Revision image storage unavailable.' });
+    }
+    const rev = await this.revisionModel.findById(revisionId).lean();
+    if (!rev) {
+      throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Revision not found.' });
+    }
+    const allowed = new Set<string>([
+      ...(rev.baseSnapshot?.imageAssetIds ?? []),
+      ...(rev.proposedChanges?.imageAssetIds ?? []),
+      ...(rev.baseSnapshot?.variants ?? []).flatMap((v) => v.imageAssetIds ?? []),
+      ...(rev.proposedChanges?.variants ?? []).flatMap((v) => v.imageAssetIds ?? []),
+    ]);
+    if (!allowed.has(fileId.toString())) {
+      throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'Image does not belong to this revision.' });
+    }
+    return this.storageService.getPrivateStream(fileId, actor);
+  }
+
   async approveProductRevision(actor: AuthContext, revisionId: Types.ObjectId) {
     if (!this.revisionModel) {
       throw new ServiceUnavailableException({ code: ERROR_CODES.DATABASE_UNAVAILABLE, message: 'Revision model unavailable.' });

@@ -29,6 +29,7 @@ import type { SellerDocument } from '../sellers/schemas/seller.schema';
 import type { SettingDocument } from '../settings/schemas/setting.schema';
 import type { FileAssetDocument } from '../storage/schemas/file-asset.schema';
 import { StorageService } from '../storage/services/storage.service';
+import { IMAGE_CATEGORIES } from '../storage/storage.constants';
 import type { PermissionDocument } from '../users/schemas/permission.schema';
 import type { RoleDocument } from '../users/schemas/role.schema';
 import type { SessionDocument } from '../users/schemas/session.schema';
@@ -465,8 +466,14 @@ export class AdminService {
     const { productModel, fileAssetModel } = this.requireModels();
     const rev = await this.revisionModel.findById(revisionId);
     if (!rev) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Revision not found.' });
-    if (rev.status !== 'PENDING_APPROVAL') {
-      throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Revision is not pending approval.' });
+    // Atomic state guard prevents stale/concurrent double-approval of the same revision.
+    const claimed = await this.revisionModel.findOneAndUpdate(
+      { _id: revisionId, status: 'PENDING_APPROVAL' },
+      { $set: { status: 'APPROVED', reviewedBy: new Types.ObjectId(actor.userId), reviewedAt: new Date() } },
+      { new: true },
+    );
+    if (!claimed) {
+      throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Revision was already reviewed by another administrator.' });
     }
     const proposed = rev.proposedChanges ?? {};
     const update: Record<string, unknown> = {};
@@ -486,7 +493,10 @@ export class AdminService {
       const nextImgIds = proposed.imageAssetIds.map((id) => new Types.ObjectId(id));
       update.imageAssetIds = nextImgIds;
       if (nextImgIds.length > 0) {
-        await fileAssetModel.updateMany({ _id: { $in: nextImgIds }, status: 'READY' }, { $set: { accessLevel: 'PUBLIC' } });
+        await fileAssetModel.updateMany(
+          { _id: { $in: nextImgIds }, status: 'READY', category: { $in: IMAGE_CATEGORIES } },
+          { $set: { accessLevel: 'PUBLIC' } },
+        );
       }
     }
     const updateDoc: Record<string, unknown> = {};
@@ -495,15 +505,10 @@ export class AdminService {
     if (Object.keys(updateDoc).length) {
       await productModel.findByIdAndUpdate(rev.productId, updateDoc);
     }
-    const updatedRev = await this.revisionModel.findByIdAndUpdate(
-      revisionId,
-      { $set: { status: 'APPROVED', reviewedBy: new Types.ObjectId(actor.userId), reviewedAt: new Date() } },
-      { new: true },
-    );
     await this.logAudit(actor, 'PRODUCT_REVISION_APPROVED', 'product_revisions', revisionId.toString(), {
       productId: rev.productId.toString(),
     });
-    return updatedRev;
+    return claimed;
   }
 
   async rejectProductRevision(actor: AuthContext, revisionId: Types.ObjectId, reason: string) {
@@ -828,8 +833,8 @@ export class AdminService {
     let bannerImageAssetId: Types.ObjectId | null = null;
     if (dto.bannerImageAssetId) {
       const asset = await this.fileAssetModel.findById(new Types.ObjectId(dto.bannerImageAssetId));
-      if (!asset || asset.status !== 'READY') {
-        throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Uploaded banner image is invalid or not ready.' });
+      if (!asset || asset.status !== 'READY' || !IMAGE_CATEGORIES.includes(asset.category)) {
+        throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Banner image must be a ready public image upload (private documents are not allowed).' });
       }
       bannerImageAssetId = asset._id;
       if (dto.isActive !== false && asset.accessLevel !== 'PUBLIC') {
@@ -880,8 +885,8 @@ export class AdminService {
         set.bannerImageAssetId = null;
       } else {
         const asset = await this.fileAssetModel.findById(new Types.ObjectId(dto.bannerImageAssetId));
-        if (!asset || asset.status !== 'READY') {
-          throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Uploaded banner image is invalid or not ready.' });
+        if (!asset || asset.status !== 'READY' || !IMAGE_CATEGORIES.includes(asset.category)) {
+          throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Banner image must be a ready public image upload (private documents are not allowed).' });
         }
         set.bannerImageAssetId = asset._id;
         if ((dto.isActive ?? existing.isActive) && asset.accessLevel !== 'PUBLIC') {

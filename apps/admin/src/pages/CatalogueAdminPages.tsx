@@ -651,6 +651,32 @@ export function AdminProductDetailPage() {
                       {changedKeys.map((k) => {
                         const oldVal = (rev.baseSnapshot ?? {})[k];
                         const newVal = (rev.proposedChanges ?? {})[k];
+                        if (k === 'variants' && Array.isArray(newVal)) {
+                          const oldArr = Array.isArray(oldVal) ? (oldVal as Array<Record<string, unknown>>) : [];
+                          const oldByCode = new Map(oldArr.map((v) => [String(v.variantCode ?? '').toUpperCase(), v]));
+                          return (
+                            <tr key={k} className="bg-amber-50/40">
+                              <td className="px-3 py-2 font-mono font-semibold text-slate-800">variants</td>
+                              <td className="px-3 py-2 text-slate-600">{oldArr.length} existing variant(s)</td>
+                              <td className="px-3 py-2 space-y-1">
+                                {(newVal as Array<Record<string, unknown>>).map((pv) => {
+                                  const code = String(pv.variantCode ?? '').toUpperCase();
+                                  const prev = oldByCode.get(code);
+                                  const tag = !prev ? 'ADDED' : pv.isActive === false ? 'DEACTIVATED' : 'MODIFIED';
+                                  return (
+                                    <div key={code} className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                      <Badge tone={tag === 'ADDED' ? 'info' : tag === 'DEACTIVATED' ? 'warning' : 'success'}>{tag}</Badge>
+                                      <span className="font-mono font-semibold">{code}</span>
+                                      <span className="text-slate-600">
+                                        {[pv.colour, pv.size, pv.weightOrVolume].filter(Boolean).join(' / ') || 'Default'}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </td>
+                            </tr>
+                          );
+                        }
                         return (
                           <tr key={k} className="bg-amber-50/40">
                             <td className="px-3 py-2 font-mono font-semibold text-slate-800">{k}</td>

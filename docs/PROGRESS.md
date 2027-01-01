@@ -545,3 +545,23 @@
 - **Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (`15/15` API suites, **81/81** tests), `pnpm audit --prod` **0 vulnerabilities**, both Buyer & Seller Android debug APKs rebuilt.
 - **Honest remaining follow-ups**: Variant-level image revision editing inside `RevisionRequestCard`, full 30-flow authenticated Playwright suite, physical Android device reinstall, and ₹0-deferred commercial blockers (`AUD-022` email/SMS, `AUD-023` KYC encryption/malware scan, live payments/payouts).
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.8B.5 — Batch A & Batch B Closed (Variant Revisions + Atomic Approval Consistency)
+
+- **Batch A — Variant Revision Management**:
+  - `product-revision.schema.ts`: Added `ProductRevisionVariantSnapshot`, `baseCatalogueVersion`, `APPROVING` intermediate status, and DB unique partial index `uq_revision_one_pending_per_product` (`{ productId: 1 }`, `PENDING_APPROVAL | APPROVING`) — safely created on `skinfinity_staging`.
+  - `product.schema.ts`: Added `catalogueVersion` (`default: 1`) incremented atomically on every approved revision.
+  - `seller-portal.dto.ts` & `seller-portal.service.ts`: Added `RevisionVariantDto` and `variants` support in `createProductRevision` (snapshots existing variants + `baseCatalogueVersion`, validates variant image ownership/limits, handles `E11000` concurrent pending revision conflicts).
+  - `apps/seller/src/pages/ProductsPages.tsx`: Added **Proposed Variants** editor in `RevisionRequestCard` (add new colour/size/weight variants with auto-generated code, zero manual SKU input, remove unsaved new variants, deactivate existing variants without destructive deletion).
+  - `apps/admin/src/pages/CatalogueAdminPages.tsx`: Added human-readable **Variant Comparison** badges (`ADDED` / `MODIFIED` / `DEACTIVATED`) in the Admin revision review table.
+- **Batch B — Atomic Consistency, Optimistic Concurrency & Image Authorization**:
+  - `admin.service.ts`: Pre-claim validation of BOTH product and variant images (`status === 'READY'`, `IMAGE_CATEGORIES`, ownership or existing attachment); intermediate `PENDING_APPROVAL → APPROVING → APPROVED` state machine; optimistic concurrency guard on `product.catalogueVersion`; full compensation rollback of `product`, `product_variants` (restores modified + deletes newly inserted), `file_assets.accessLevel`, and revision status on any failure.
+- **MongoDB-backed regression tests (`skinfinity_test`, isolated & dropped in `finally`)**:
+  - `ONE_PENDING_REV_E11000_PASS: true`
+  - `CONCURRENT_CLAIM_SINGLE_WINNER_PASS: true`
+  - `STALE_VERSION_BLOCKED_PASS: true`
+  - `ROLLBACK_PASS: true`
+  - `SAFE_VARIANT_DEACTIVATION_PASS: true`
+- **Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (`15/15` API suites, **81/81** tests), `pnpm audit --prod` **0 known vulnerabilities**.
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

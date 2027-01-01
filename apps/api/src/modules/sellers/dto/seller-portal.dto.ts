@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -14,6 +15,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 export class UpdateSellerProfileDto {
@@ -531,6 +533,54 @@ export class UpdateUnifiedProductDto {
   submitForApproval?: boolean;
 }
 
+export class RevisionVariantDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  variantId?: string;
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  variantCode: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  size?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  colour?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  weightOrVolume?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  attributes?: Record<string, string | number | boolean>;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5, { message: 'A variant can contain a maximum of 5 images.' })
+  @IsMongoId({ each: true })
+  imageAssetIds?: string[];
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
 export class CreateProductRevisionDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -573,6 +623,14 @@ export class CreateProductRevisionDto {
   @ArrayMaxSize(5, { message: 'A product can contain a maximum of 5 images.' })
   @IsMongoId({ each: true })
   imageAssetIds?: string[];
+
+  @ApiPropertyOptional({ type: [RevisionVariantDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50, { message: 'A product can contain a maximum of 50 variants.' })
+  @ValidateNested({ each: true })
+  @Type(() => RevisionVariantDto)
+  variants?: RevisionVariantDto[];
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -854,7 +854,7 @@ export class SellerPortalService {
   }
 
   async createProductRevision(ctx: SellerRequestContext, productId: Types.ObjectId, dto: CreateProductRevisionDto) {
-    const { revisionModel } = this.requireModels();
+    const { revisionModel, variantModel } = this.requireModels();
     if (!revisionModel) {
       throw new ServiceUnavailableException({
         code: ERROR_CODES.DATABASE_UNAVAILABLE,
@@ -868,13 +868,20 @@ export class SellerPortalService {
         message: 'Revisions can only be requested for APPROVED products. Edit drafts or rejected products directly.',
       });
     }
-    const existingPending = await revisionModel.findOne({ productId: product._id, status: 'PENDING_APPROVAL' });
+    const existingPending = await revisionModel.findOne({
+      productId: product._id,
+      status: { $in: ['PENDING_APPROVAL', 'APPROVING'] },
+    });
     if (existingPending) {
       throw new ConflictException({
         code: ERROR_CODES.CONFLICT,
         message: 'A revision request is already pending administrator review for this product.',
       });
     }
+
+    const currentVariants = variantModel
+      ? await variantModel.find({ productId: product._id }).sort({ createdAt: 1 }).lean()
+      : [];
 
     const baseSnapshot: ProductRevisionSnapshot = {
       name: product.name,
@@ -886,6 +893,16 @@ export class SellerPortalService {
       imageAssetIds: (product.imageAssetIds ?? []).map((id) => id.toString()),
       seoTitle: product.seoTitle,
       seoDescription: product.seoDescription,
+      variants: currentVariants.map((v) => ({
+        variantId: v._id.toString(),
+        variantCode: v.variantCode,
+        size: v.size,
+        colour: v.colour,
+        weightOrVolume: v.weightOrVolume,
+        attributes: v.attributes ?? {},
+        imageAssetIds: (v.imageAssetIds ?? []).map((id) => id.toString()),
+        isActive: v.isActive !== false,
+      })),
     };
 
     const proposedChanges: ProductRevisionSnapshot = {};
@@ -905,6 +922,36 @@ export class SellerPortalService {
       }
       proposedChanges.imageAssetIds = checked;
     }
+    if (dto.variants !== undefined) {
+      const seenCodes = new Set<string>();
+      const normalizedVariants = [];
+      for (const v of dto.variants) {
+        const code = v.variantCode.trim().toUpperCase();
+        if (!code || seenCodes.has(code)) {
+          throw new BadRequestException({
+            code: ERROR_CODES.VALIDATION_ERROR,
+            message: `Duplicate or empty variant code "${code}".`,
+          });
+        }
+        seenCodes.add(code);
+        const validatedVarImgs = assertValidProductImageIds(v.imageAssetIds);
+        const checkedVarImgs: string[] = [];
+        for (const rawId of validatedVarImgs) {
+          checkedVarImgs.push((await this.assertOwnedReadyFile(rawId, ctx)).toString());
+        }
+        normalizedVariants.push({
+          ...(v.variantId ? { variantId: v.variantId } : {}),
+          variantCode: code,
+          ...(v.size !== undefined ? { size: v.size.trim() || undefined } : {}),
+          ...(v.colour !== undefined ? { colour: v.colour.trim() || undefined } : {}),
+          ...(v.weightOrVolume !== undefined ? { weightOrVolume: v.weightOrVolume.trim() || undefined } : {}),
+          attributes: v.attributes ?? {},
+          imageAssetIds: checkedVarImgs,
+          isActive: v.isActive !== false,
+        });
+      }
+      proposedChanges.variants = normalizedVariants;
+    }
 
     if (Object.keys(proposedChanges).length === 0) {
       throw new BadRequestException({
@@ -913,14 +960,26 @@ export class SellerPortalService {
       });
     }
 
-    return revisionModel.create({
-      productId: product._id,
-      requestedBySellerId: new Types.ObjectId(ctx.sellerId),
-      status: 'PENDING_APPROVAL',
-      baseSnapshot,
-      proposedChanges,
-      reason: dto.reason?.trim(),
-    });
+    try {
+      return await revisionModel.create({
+        productId: product._id,
+        requestedBySellerId: new Types.ObjectId(ctx.sellerId),
+        baseCatalogueVersion: product.catalogueVersion ?? 1,
+        status: 'PENDING_APPROVAL',
+        baseSnapshot,
+        proposedChanges,
+        reason: dto.reason?.trim(),
+      });
+    } catch (err) {
+      const e = err as { code?: number };
+      if (e?.code === 11000) {
+        throw new ConflictException({
+          code: ERROR_CODES.CONFLICT,
+          message: 'A revision request is already pending administrator review for this product.',
+        });
+      }
+      throw err;
+    }
   }
 
   async createProduct(ctx: SellerRequestContext, dto: CreateProductDto) {

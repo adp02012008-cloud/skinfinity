@@ -64,6 +64,9 @@ export class Product {
 
   @Prop({ trim: true, maxlength: 320 })
   seoDescription?: string;
+
+  @Prop({ default: 1, min: 1, validate: { validator: Number.isInteger, message: 'catalogueVersion must be an integer' } })
+  catalogueVersion?: number;
 }
 
 export const ProductSchema = SchemaFactory.createForClass(Product);

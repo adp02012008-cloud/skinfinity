@@ -469,46 +469,150 @@ export class AdminService {
     const product = await productModel.findById(rev.productId).lean();
     if (!product) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Associated product not found.' });
 
+    const expectedVersion = rev.baseCatalogueVersion ?? 1;
+    const currentVersion = product.catalogueVersion ?? 1;
+    if (expectedVersion !== currentVersion) {
+      throw new BadRequestException({
+        code: ERROR_CODES.CONFLICT,
+        message: 'This revision is based on an older approved catalogue version. Please reject and ask the seller to resubmit.',
+      });
+    }
+
+    const existingVariants = this.variantModel
+      ? await this.variantModel.find({ productId: rev.productId }).lean()
+      : [];
+
+    const existingImageSet = new Set<string>([
+      ...(product.imageAssetIds ?? []).map((id) => id.toString()),
+      ...existingVariants.flatMap((v) => (v.imageAssetIds ?? []).map((id) => id.toString())),
+    ]);
+
     const proposed = rev.proposedChanges ?? {};
-    let validatedImageIds: Types.ObjectId[] | undefined;
+    const allProposedImageIds = new Set<string>();
+    let validatedProductImageIds: Types.ObjectId[] | undefined;
     if (proposed.imageAssetIds !== undefined) {
-      validatedImageIds = proposed.imageAssetIds.map((id) => new Types.ObjectId(id));
-      if (validatedImageIds.length > 0) {
-        const existingProductImgSet = new Set((product.imageAssetIds ?? []).map((id) => id.toString()));
-        const assets = await fileAssetModel.find({ _id: { $in: validatedImageIds } }).lean();
-        if (assets.length !== validatedImageIds.length) {
-          throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'One or more proposed images could not be found.' });
-        }
-        for (const asset of assets) {
-          if (asset.status !== 'READY' || !IMAGE_CATEGORIES.includes(asset.category)) {
-            throw new BadRequestException({
-              code: ERROR_CODES.VALIDATION_ERROR,
-              message: 'Proposed revision images must be ready product images (private documents are forbidden).',
-            });
-          }
-          const isExistingOnProduct = existingProductImgSet.has(asset._id.toString());
-          const isOwnedByRequester = asset.sellerId && asset.sellerId.toString() === rev.requestedBySellerId.toString();
-          if (!isExistingOnProduct && !isOwnedByRequester) {
-            throw new BadRequestException({
-              code: ERROR_CODES.FORBIDDEN,
-              message: 'Cross-seller or unauthorized image reference detected in revision.',
-            });
-          }
+      validatedProductImageIds = proposed.imageAssetIds.map((id) => new Types.ObjectId(id));
+      for (const id of validatedProductImageIds) allProposedImageIds.add(id.toString());
+    }
+    if (proposed.variants !== undefined) {
+      for (const pv of proposed.variants) {
+        for (const imgId of pv.imageAssetIds ?? []) {
+          allProposedImageIds.add(imgId);
         }
       }
     }
 
-    // Atomic state guard prevents stale/concurrent double-approval of the same revision.
+    // Pre-claim image validation: category, READY status, and ownership for BOTH product & variant images.
+    const previousAccessLevels = new Map<string, string>();
+    if (allProposedImageIds.size > 0) {
+      const oids = Array.from(allProposedImageIds).map((id) => new Types.ObjectId(id));
+      const assets = await fileAssetModel.find({ _id: { $in: oids } }).lean();
+      if (assets.length !== oids.length) {
+        throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'One or more proposed images could not be found.' });
+      }
+      for (const asset of assets) {
+        if (asset.status !== 'READY' || !IMAGE_CATEGORIES.includes(asset.category)) {
+          throw new BadRequestException({
+            code: ERROR_CODES.VALIDATION_ERROR,
+            message: 'Proposed revision images must be ready product images (private documents are forbidden).',
+          });
+        }
+        const assetIdStr = asset._id.toString();
+        const isExistingOnProduct = existingImageSet.has(assetIdStr);
+        const isOwnedByRequester = asset.sellerId && asset.sellerId.toString() === rev.requestedBySellerId.toString();
+        if (!isExistingOnProduct && !isOwnedByRequester) {
+          throw new BadRequestException({
+            code: ERROR_CODES.FORBIDDEN,
+            message: 'Cross-seller or unauthorized image reference detected in revision.',
+          });
+        }
+        previousAccessLevels.set(assetIdStr, asset.accessLevel);
+      }
+    }
+
+    // Step 1: Atomic intermediate claim (PENDING_APPROVAL -> APPROVING). Never exposes APPROVED until complete.
     const claimed = await this.revisionModel.findOneAndUpdate(
       { _id: revisionId, status: 'PENDING_APPROVAL' },
-      { $set: { status: 'APPROVED', reviewedBy: new Types.ObjectId(actor.userId), reviewedAt: new Date() } },
+      { $set: { status: 'APPROVING', reviewedBy: new Types.ObjectId(actor.userId), reviewedAt: new Date() } },
       { new: true },
     );
     if (!claimed) {
-      throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Revision was already reviewed by another administrator.' });
+      throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Revision is already being reviewed or was reviewed by another administrator.' });
     }
 
+    const promotedImageIds: Types.ObjectId[] = [];
+    const createdVariantIds: Types.ObjectId[] = [];
+    const modifiedVariantSnapshots: Array<{ _id: Types.ObjectId; doc: Record<string, unknown> }> = [];
+    let productUpdated = false;
+
     try {
+      // Step 2: Publish newly added image assets (recording prior visibility for compensation).
+      const toPromote = Array.from(previousAccessLevels.entries())
+        .filter(([, level]) => level !== 'PUBLIC')
+        .map(([id]) => new Types.ObjectId(id));
+      if (toPromote.length > 0) {
+        await fileAssetModel.updateMany(
+          { _id: { $in: toPromote }, status: 'READY', category: { $in: IMAGE_CATEGORIES } },
+          { $set: { accessLevel: 'PUBLIC' } },
+        );
+        promotedImageIds.push(...toPromote);
+      }
+
+      // Step 3: Apply safe variant changes (never delete referenced variants; deactivate via isActive: false).
+      if (proposed.variants !== undefined && this.variantModel) {
+        const byId = new Map(existingVariants.map((v) => [v._id.toString(), v]));
+        const byCode = new Map(existingVariants.map((v) => [v.variantCode.toUpperCase(), v]));
+        for (const pv of proposed.variants) {
+          const code = pv.variantCode.trim().toUpperCase();
+          const match = (pv.variantId ? byId.get(pv.variantId) : undefined) ?? byCode.get(code);
+          const varImgs = (pv.imageAssetIds ?? []).map((id) => new Types.ObjectId(id));
+          if (match) {
+            modifiedVariantSnapshots.push({
+              _id: match._id,
+              doc: {
+                variantCode: match.variantCode,
+                size: match.size,
+                colour: match.colour,
+                weightOrVolume: match.weightOrVolume,
+                attributes: match.attributes ?? {},
+                imageAssetIds: match.imageAssetIds ?? [],
+                isActive: match.isActive !== false,
+              },
+            });
+            await this.variantModel.updateOne(
+              { _id: match._id },
+              {
+                $set: {
+                  size: pv.size,
+                  colour: pv.colour,
+                  weightOrVolume: pv.weightOrVolume,
+                  attributes: pv.attributes ?? {},
+                  imageAssetIds: varImgs,
+                  isActive: pv.isActive !== false,
+                },
+              },
+            );
+          } else {
+            const safeAttrs: Record<string, string | number> = {};
+            for (const [k, val] of Object.entries(pv.attributes ?? {})) {
+              safeAttrs[k] = typeof val === 'boolean' ? String(val) : val;
+            }
+            const inserted = await this.variantModel.create({
+              productId: rev.productId,
+              variantCode: code,
+              size: pv.size,
+              colour: pv.colour,
+              weightOrVolume: pv.weightOrVolume,
+              attributes: safeAttrs,
+              imageAssetIds: varImgs,
+              isActive: pv.isActive !== false,
+            });
+            createdVariantIds.push(inserted._id);
+          }
+        }
+      }
+
+      // Step 4: Optimistic concurrency update on Product (+1 catalogueVersion).
       const update: Record<string, unknown> = {};
       const unset: Record<string, 1> = {};
       if (proposed.name !== undefined) update.name = proposed.name;
@@ -522,34 +626,82 @@ export class AdminService {
       if (proposed.attributes !== undefined) update.attributes = proposed.attributes;
       if (proposed.seoTitle !== undefined) update.seoTitle = proposed.seoTitle;
       if (proposed.seoDescription !== undefined) update.seoDescription = proposed.seoDescription;
-      if (validatedImageIds !== undefined) {
-        update.imageAssetIds = validatedImageIds;
-        if (validatedImageIds.length > 0) {
-          await fileAssetModel.updateMany(
-            { _id: { $in: validatedImageIds }, status: 'READY', category: { $in: IMAGE_CATEGORIES } },
-            { $set: { accessLevel: 'PUBLIC' } },
-          );
-        }
-      }
-      const updateDoc: Record<string, unknown> = {};
+      if (validatedProductImageIds !== undefined) update.imageAssetIds = validatedProductImageIds;
+
+      const updateDoc: Record<string, unknown> = { $inc: { catalogueVersion: 1 } };
       if (Object.keys(update).length) updateDoc.$set = update;
       if (Object.keys(unset).length) updateDoc.$unset = unset;
-      if (Object.keys(updateDoc).length) {
-        await productModel.findByIdAndUpdate(rev.productId, updateDoc);
-      }
-    } catch (err) {
-      // Roll back the claimed state so a failed approval never stays incorrectly APPROVED.
-      await this.revisionModel.updateOne(
-        { _id: revisionId, status: 'APPROVED' },
-        { $set: { status: 'PENDING_APPROVAL' }, $unset: { reviewedBy: 1, reviewedAt: 1 } },
+
+      const versionFilter =
+        expectedVersion === 1
+          ? { $or: [{ catalogueVersion: 1 }, { catalogueVersion: { $exists: false } }] }
+          : { catalogueVersion: expectedVersion };
+      const updatedProd = await productModel.findOneAndUpdate(
+        { _id: rev.productId, ...versionFilter },
+        updateDoc,
+        { new: true },
       );
+      if (!updatedProd) {
+        throw new BadRequestException({
+          code: ERROR_CODES.CONFLICT,
+          message: 'Product catalogue version changed concurrently. Approval aborted safely.',
+        });
+      }
+      productUpdated = true;
+
+      // Step 5: Finalize APPROVING -> APPROVED only after all mutations succeeded.
+      const finalized = await this.revisionModel.findOneAndUpdate(
+        { _id: revisionId, status: 'APPROVING' },
+        { $set: { status: 'APPROVED' } },
+        { new: true },
+      );
+      await this.logAudit(actor, 'PRODUCT_REVISION_APPROVED', 'product_revisions', revisionId.toString(), {
+        productId: rev.productId.toString(),
+        newCatalogueVersion: updatedProd.catalogueVersion ?? expectedVersion + 1,
+        variantsUpdated: modifiedVariantSnapshots.length,
+        variantsAdded: createdVariantIds.length,
+      });
+      return finalized;
+    } catch (err) {
+      // Full compensation: restore product, variants, image visibility, and revision state.
+      if (productUpdated) {
+        await productModel.updateOne(
+          { _id: rev.productId },
+          {
+            $set: {
+              name: product.name,
+              shortDescription: product.shortDescription,
+              description: product.description,
+              categoryId: product.categoryId,
+              ...(product.brandId ? { brandId: product.brandId } : {}),
+              attributes: product.attributes ?? {},
+              imageAssetIds: product.imageAssetIds ?? [],
+              seoTitle: product.seoTitle,
+              seoDescription: product.seoDescription,
+              catalogueVersion: currentVersion,
+            },
+            ...(product.brandId ? {} : { $unset: { brandId: 1 } }),
+          },
+        ).catch(() => undefined);
+      }
+      if (this.variantModel) {
+        for (const snap of modifiedVariantSnapshots) {
+          await this.variantModel.updateOne({ _id: snap._id }, { $set: snap.doc }).catch(() => undefined);
+        }
+        if (createdVariantIds.length > 0) {
+          await this.variantModel.deleteMany({ _id: { $in: createdVariantIds } }).catch(() => undefined);
+        }
+      }
+      for (const id of promotedImageIds) {
+        const prevLevel = previousAccessLevels.get(id.toString()) ?? 'PRIVATE';
+        await fileAssetModel.updateOne({ _id: id }, { $set: { accessLevel: prevLevel } }).catch(() => undefined);
+      }
+      await this.revisionModel.updateOne(
+        { _id: revisionId, status: 'APPROVING' },
+        { $set: { status: 'PENDING_APPROVAL' }, $unset: { reviewedBy: 1, reviewedAt: 1 } },
+      ).catch(() => undefined);
       throw err;
     }
-
-    await this.logAudit(actor, 'PRODUCT_REVISION_APPROVED', 'product_revisions', revisionId.toString(), {
-      productId: rev.productId.toString(),
-    });
-    return claimed;
   }
 
   async rejectProductRevision(actor: AuthContext, revisionId: Types.ObjectId, reason: string) {

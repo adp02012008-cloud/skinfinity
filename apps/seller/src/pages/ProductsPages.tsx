@@ -816,6 +816,7 @@ export function EditProductPage() {
       {isApproved ? (
         <RevisionRequestCard
           product={product}
+          variants={workspace.variants}
           revisions={workspace.revisions}
           categories={categories}
           brands={brands}
@@ -1168,11 +1169,13 @@ function ApprovedCommercialCard({
 
 function RevisionRequestCard({
   product,
+  variants,
   revisions,
   categories,
   brands,
 }: {
   product: SellerProductRecord;
+  variants: WorkspacePayload['variants'];
   revisions: WorkspacePayload['revisions'];
   categories: Array<{ id?: string; _id?: string; name: string }>;
   brands: Array<{ id?: string; _id?: string; name: string }>;
@@ -1200,9 +1203,45 @@ function RevisionRequestCard({
       status: 'ready',
     })),
   );
+  const initialRevVariants = variants.map((v) => ({
+    variantId: v._id,
+    variantCode: v.variantCode,
+    colour: v.colour ?? '',
+    size: v.size ?? '',
+    weightOrVolume: v.weightOrVolume ?? '',
+    isActive: v.isActive !== false,
+    isNew: false,
+  }));
+  const [revVariants, setRevVariants] = useState(initialRevVariants);
+  const [newColour, setNewColour] = useState('');
+  const [newSize, setNewSize] = useState('');
+  const [newWeight, setNewWeight] = useState('');
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  const addProposedVariant = () => {
+    const parts = [newColour.trim(), newSize.trim(), newWeight.trim()].filter(Boolean);
+    if (parts.length === 0) {
+      setErrMsg('Enter at least one attribute (colour, size, or weight/volume) for the new variant.');
+      return;
+    }
+    const code = parts
+      .map((p) => p.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 6) || 'VAR')
+      .join('-');
+    if (revVariants.some((v) => v.variantCode.toUpperCase() === code)) {
+      setErrMsg(`Variant "${code}" already exists in the list.`);
+      return;
+    }
+    setErrMsg(null);
+    setRevVariants((prev) => [
+      ...prev,
+      { variantId: '', variantCode: code, colour: newColour.trim(), size: newSize.trim(), weightOrVolume: newWeight.trim(), isActive: true, isNew: true },
+    ]);
+    setNewColour('');
+    setNewSize('');
+    setNewWeight('');
+  };
 
   const submitRev = useMutation({
     mutationFn: async () => {
@@ -1230,6 +1269,8 @@ function RevisionRequestCard({
       );
       const prevImgIds = product.imageAssetIds ?? [];
       const imgsChanged = JSON.stringify(readyImgIds) !== JSON.stringify(prevImgIds);
+      const variantsChanged = JSON.stringify(revVariants.map(({ variantCode, colour, size, weightOrVolume, isActive }) => ({ variantCode, colour, size, weightOrVolume, isActive }))) !==
+        JSON.stringify(initialRevVariants.map(({ variantCode, colour, size, weightOrVolume, isActive }) => ({ variantCode, colour, size, weightOrVolume, isActive })));
 
       return apiClient.post(
         `/seller/products/${pid}/revisions`,
@@ -1243,6 +1284,18 @@ function RevisionRequestCard({
           ...(nextSeoDesc.trim() !== (product.seoDescription ?? '') ? { seoDescription: nextSeoDesc.trim() } : {}),
           ...(JSON.stringify(nextAttrs) !== JSON.stringify(initialAttrs) ? { attributes: nextAttrs } : {}),
           ...(imgsChanged ? { imageAssetIds: readyImgIds } : {}),
+          ...(variantsChanged
+            ? {
+                variants: revVariants.map((v) => ({
+                  ...(v.variantId ? { variantId: v.variantId } : {}),
+                  variantCode: v.variantCode,
+                  ...(v.colour ? { colour: v.colour } : {}),
+                  ...(v.size ? { size: v.size } : {}),
+                  ...(v.weightOrVolume ? { weightOrVolume: v.weightOrVolume } : {}),
+                  isActive: v.isActive,
+                })),
+              }
+            : {}),
           reason: reason.trim(),
         },
         accessToken ?? undefined,
@@ -1305,6 +1358,51 @@ function RevisionRequestCard({
         </div>
       </div>
       <ProductImageManager accessToken={accessToken} value={nextImages} disabled={submitRev.isPending} onChange={setNextImages} />
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">Proposed Variants</h3>
+          <p className="text-xs text-slate-600">
+            Add new colour/size/weight variants or deactivate obsolete ones. Existing SKUs, orders, and reservations stay protected.
+          </p>
+        </div>
+        {revVariants.length > 0 ? (
+          <div className="space-y-2">
+            {revVariants.map((rv, idx) => (
+              <div key={rv.variantCode} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono font-semibold text-slate-800">{rv.variantCode}</span>
+                  <span className="text-slate-600">{[rv.colour, rv.size, rv.weightOrVolume].filter(Boolean).join(' / ') || 'Default'}</span>
+                  {rv.isNew ? <Badge tone="info">NEW</Badge> : null}
+                  {!rv.isActive ? <Badge tone="warning">DEACTIVATE</Badge> : null}
+                </div>
+                <div className="flex items-center gap-2">
+                  {rv.isNew ? (
+                    <Button size="sm" variant="outline" onClick={() => setRevVariants((prev) => prev.filter((_, i) => i !== idx))}>
+                      Remove
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setRevVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, isActive: !x.isActive } : x)))}
+                    >
+                      {rv.isActive ? 'Deactivate' : 'Keep Active'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500">No variants configured yet. Add one below if this product comes in options.</p>
+        )}
+        <div className="grid gap-2 sm:grid-cols-4">
+          <Input placeholder="Colour (e.g. Blue)" value={newColour} onChange={(e) => setNewColour(e.target.value)} />
+          <Input placeholder="Size (e.g. M)" value={newSize} onChange={(e) => setNewSize(e.target.value)} />
+          <Input placeholder="Weight/Vol (e.g. 500ml)" value={newWeight} onChange={(e) => setNewWeight(e.target.value)} />
+          <Button type="button" variant="outline" onClick={addProposedVariant}>Add Variant</Button>
+        </div>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="SEO Title" value={nextSeoTitle} onChange={(e) => setNextSeoTitle(e.target.value)} />
         <Input label="SEO Description" value={nextSeoDesc} onChange={(e) => setNextSeoDesc(e.target.value)} />

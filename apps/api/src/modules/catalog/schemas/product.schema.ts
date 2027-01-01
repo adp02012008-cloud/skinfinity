@@ -67,10 +67,14 @@ export class Product {
 
   @Prop({ default: 1, min: 1, validate: { validator: Number.isInteger, message: 'catalogueVersion must be an integer' } })
   catalogueVersion?: number;
+
+  @Prop({ trim: true, uppercase: true, maxlength: 40 })
+  referenceCode?: string;
 }
 
 export const ProductSchema = SchemaFactory.createForClass(Product);
 ProductSchema.index({ slug: 1 }, { unique: true, name: 'uq_products_slug' });
+ProductSchema.index({ referenceCode: 1 }, { unique: true, sparse: true, name: 'uq_products_reference_code' });
 ProductSchema.index({ approvalStatus: 1, categoryId: 1, createdAt: -1 }, { name: 'idx_products_approval_cat' });
 ProductSchema.index({ brandId: 1, approvalStatus: 1 }, { name: 'idx_products_brand_approval' });
 ProductSchema.index(

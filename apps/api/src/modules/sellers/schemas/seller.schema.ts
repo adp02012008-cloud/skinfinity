@@ -83,9 +83,13 @@ export class Seller {
 
   @Prop({ type: Types.ObjectId, ref: 'CommissionRule' })
   commissionRuleId?: Types.ObjectId;
+
+  @Prop({ trim: true, uppercase: true, maxlength: 40 })
+  referenceCode?: string;
 }
 
 export const SellerSchema = SchemaFactory.createForClass(Seller);
 SellerSchema.index({ storeSlug: 1 }, { unique: true, name: 'uq_sellers_store_slug' });
+SellerSchema.index({ referenceCode: 1 }, { unique: true, sparse: true, name: 'uq_sellers_reference_code' });
 SellerSchema.index({ ownerUserId: 1 }, { name: 'idx_sellers_owner' });
 SellerSchema.index({ verificationStatus: 1, accountStatus: 1 }, { name: 'idx_sellers_status' });

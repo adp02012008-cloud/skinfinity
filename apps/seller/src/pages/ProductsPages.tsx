@@ -237,10 +237,13 @@ export function SellerProductsPage() {
                 const pid = productIdOf(p);
                 const canEdit = p.approvalStatus !== 'ARCHIVED';
                 const canSubmit = p.approvalStatus === 'DRAFT' || p.approvalStatus === 'REJECTED';
-                const listingLabel = p.listingStatuses?.length ? p.listingStatuses.join(', ') : '—';
+                const hasListing = (p.listingCount ?? 0) > 0;
+                const listingLabel = hasListing && p.listingStatuses?.length ? p.listingStatuses.join(', ') : 'Not configured';
                 const skuOrVar = (p.variantCount ?? 0) > 0
                   ? `${p.variantCount} variant${p.variantCount === 1 ? '' : 's'}`
-                  : p.sellerSku ?? '—';
+                  : hasListing
+                    ? (p.sellerSku ?? '—')
+                    : 'Not configured';
                 return (
                   <tr key={pid}>
                     <td className="px-4 py-3">
@@ -258,30 +261,30 @@ export function SellerProductsPage() {
                     <td className="px-4 py-3 text-xs text-slate-600">{p.categoryName ?? '—'}</td>
                     <td className="px-4 py-3 font-mono text-xs text-slate-700">{skuOrVar}</td>
                     <td className="px-4 py-3 text-xs font-semibold text-slate-900">
-                      {formatPriceRange(p.minPricePaise, p.maxPricePaise)}
+                      {hasListing ? formatPriceRange(p.minPricePaise, p.maxPricePaise) : <span className="font-normal text-amber-700">Not configured</span>}
                     </td>
                     <td className="px-4 py-3 text-xs font-medium text-slate-800">
-                      {typeof p.totalAvailableStock === 'number' ? p.totalAvailableStock : '—'}
+                      {hasListing && typeof p.totalAvailableStock === 'number' ? p.totalAvailableStock : <span className="font-normal text-amber-700">Not configured</span>}
                     </td>
                     <td className="px-4 py-3">
                       <Badge tone={statusBadgeTone(p.approvalStatus)}>{p.approvalStatus}</Badge>
                     </td>
                     <td className="px-4 py-3">
-                      {p.listingStatuses?.length ? (
+                      {hasListing && p.listingStatuses?.length ? (
                         <Badge tone={p.listingStatuses.includes('ACTIVE') ? 'success' : 'warning'}>
                           {listingLabel}
                         </Badge>
                       ) : (
-                        <span className="text-xs text-slate-400">—</span>
+                        <Badge tone="warning">Not configured</Badge>
                       )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-1.5">
                         {canEdit ? (
                           <Link to={`/products/${pid}/edit`}>
-                            <Button size="sm" variant="outline">
+                            <Button size="sm" variant={p.approvalStatus === 'APPROVED' && !hasListing ? 'primary' : 'outline'}>
                               {p.approvalStatus === 'APPROVED'
-                                ? 'Manage'
+                                ? (hasListing ? 'Manage' : 'Set Up Listing')
                                 : p.approvalStatus === 'PENDING_APPROVAL'
                                   ? 'View'
                                   : 'Edit'}
@@ -773,8 +776,147 @@ export function EditProductPage() {
         </Card>
       ) : null}
 
+      {isApproved && workspace.listings.length === 0 ? (
+        <ConfigureListingCard
+          productId={pid}
+          productName={product.name}
+          variants={workspace.variants}
+        />
+      ) : null}
+
       {isApproved ? <RevisionRequestCard product={product} revisions={workspace.revisions} /> : null}
     </div>
+  );
+}
+
+function ConfigureListingCard({
+  productId,
+  productName,
+  variants,
+}: {
+  productId: string;
+  productName: string;
+  variants: WorkspacePayload['variants'];
+}) {
+  const accessToken = useSellerAuthStore((s) => s.accessToken);
+  const qc = useQueryClient();
+  const autoSku = `${productName.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 8) || 'PROD'}-01`;
+  const [sellerSku, setSellerSku] = useState(autoSku);
+  const [variantId, setVariantId] = useState(variants[0]?._id ?? '');
+  const [mrpInr, setMrpInr] = useState('');
+  const [priceInr, setPriceInr] = useState('');
+  const [initialStock, setInitialStock] = useState('10');
+  const [returnWindowDays, setReturnWindowDays] = useState('7');
+  const [activateNow, setActivateNow] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [okMsg, setOkMsg] = useState<string | null>(null);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accessToken || busy) return;
+    setErrMsg(null);
+    setOkMsg(null);
+
+    const mrp = Number(mrpInr);
+    const price = Number(priceInr);
+    if (!sellerSku.trim()) return setErrMsg('Enter a unique Seller SKU.');
+    if (!Number.isFinite(mrp) || mrp <= 0) return setErrMsg('Enter a valid MRP.');
+    if (!Number.isFinite(price) || price <= 0 || price > mrp) {
+      return setErrMsg('Selling price must be positive and cannot exceed MRP.');
+    }
+
+    setBusy(true);
+    try {
+      const res = await apiClient.post<{ success: boolean; data: { _id?: string; id?: string } }>(
+        '/seller/listings',
+        {
+          productId,
+          variantId: variantId || undefined,
+          sellerSku: sellerSku.trim().toUpperCase(),
+          sellingPricePaise: Math.round(price * 100),
+          mrpPaise: Math.round(mrp * 100),
+          initialStock: Math.max(0, Math.floor(Number(initialStock || 0))),
+          returnWindowDays: Math.max(0, Math.min(60, Math.floor(Number(returnWindowDays || 7)))),
+        },
+        accessToken,
+      );
+      const listingId = res.data?.id ?? res.data?._id;
+      if (activateNow && listingId) {
+        await apiClient.post(`/seller/listings/${listingId}/activate`, {}, accessToken);
+      }
+      await qc.invalidateQueries({ queryKey: ['seller', 'product-workspace', productId] });
+      await qc.invalidateQueries({ queryKey: ['seller', 'products'] });
+      await qc.invalidateQueries({ queryKey: ['seller', 'listings'] });
+      await qc.invalidateQueries({ queryKey: ['seller', 'inventory'] });
+      setOkMsg(
+        activateNow
+          ? 'Listing and inventory created and activated. Product is now ready for buyers.'
+          : 'Listing and inventory created as DRAFT. Activate when ready.',
+      );
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Unable to create listing.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="border-amber-300 bg-amber-50/60 space-y-4">
+      <div>
+        <Badge tone="warning">Listing Not Configured</Badge>
+        <h2 className="mt-2 text-lg font-semibold text-slate-900">
+          Product approved. Configure pricing and stock to start selling.
+        </h2>
+        <p className="text-xs text-slate-600">
+          This product was approved before unified creation. Add your SKU, price, and stock below without reapproval or duplicate products.
+        </p>
+      </div>
+      {errMsg ? <ErrorMessage message={errMsg} /> : null}
+      {okMsg ? <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{okMsg}</p> : null}
+      <form onSubmit={handleCreate} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="space-y-1">
+            <Input label="Seller SKU" value={sellerSku} onChange={(e) => setSellerSku(e.target.value)} required />
+            <button type="button" onClick={() => setSellerSku(autoSku)} className="text-[11px] font-medium text-indigo-600 hover:underline">
+              Auto-generate ({autoSku})
+            </button>
+          </div>
+          <Input label="MRP (₹)" type="number" min="0" value={mrpInr} onChange={(e) => setMrpInr(e.target.value)} required />
+          <Input
+            label={`Selling Price (₹)${discountPct(priceInr, mrpInr) > 0 ? ` — ${discountPct(priceInr, mrpInr)}% off` : ''}`}
+            type="number"
+            min="0"
+            value={priceInr}
+            onChange={(e) => setPriceInr(e.target.value)}
+            required
+          />
+          <Input label="Initial Stock" type="number" min="0" value={initialStock} onChange={(e) => setInitialStock(e.target.value)} />
+          <Input label="Return Window (Days)" type="number" min="0" max="60" value={returnWindowDays} onChange={(e) => setReturnWindowDays(e.target.value)} />
+          {variants.length > 0 ? (
+            <div>
+              <label htmlFor="cfgVar" className="mb-1 block text-sm font-medium text-slate-700">Variant</label>
+              <select id="cfgVar" value={variantId} onChange={(e) => setVariantId(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm">
+                {variants.map((v) => (
+                  <option key={v._id} value={v._id}>
+                    {[v.colour, v.size, v.weightOrVolume].filter(Boolean).join(' / ') || v.variantCode}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+        </div>
+        <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-800">
+          <input type="checkbox" checked={activateNow} onChange={(e) => setActivateNow(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
+          <span>Activate listing immediately so buyers can purchase</span>
+        </label>
+        <div className="flex justify-end">
+          <Button type="submit" disabled={busy}>
+            {busy ? 'Creating Listing...' : 'Create Listing & Inventory'}
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }
 

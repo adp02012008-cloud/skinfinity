@@ -494,3 +494,18 @@
   - Seller Android debug APK rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1`.
 - **Manual Render deploy required**: **Yes** — deploy latest commit on Render (`skinfinity-api-staging`) for `PATCH /api/v1/seller/products/:id/unified`.
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.8B.4 — Legacy Product Compatibility & Missing Listing Recovery (Completed)
+
+- **Read-only audit of all 3 products in `skinfinity_staging`**:
+  - **`Demo Wireless Headphones`** (`6b37674fd0cc091538c8157a`, `APPROVED`, `3` images): **`listingCount: 0`, `inventoryCount: 0`** (legacy product created before unified workflow).
+  - **`Demo Stainless Steel Water Bottle`** (`REJECTED`): `listingCount: 1`, `inventoryCount: 1`.
+  - **`jjjj`** (`DRAFT`): `listingCount: 1`, `inventoryCount: 1`.
+- **Zero fictional data inserted via migration**: Sellers configure real commercial values themselves.
+- **Changes (`apps/seller/src/pages/ProductsPages.tsx`)**:
+  - Added **`ConfigureListingCard`** inside `EditProductPage` whenever an `APPROVED` product has `0` listings, displaying `"Product approved. Configure pricing and stock to start selling."` with auto-SKU generation, MRP, Selling Price (live Discount %), Initial Stock, Return Window, optional Variant selector, and `"Activate listing immediately"` checkbox (calls existing `POST /seller/listings` + `POST /seller/listings/:id/activate`).
+  - Updated **`SellerProductsPage`** to clearly show **`Not configured`** (instead of ambiguous `—` / `0` stock) and **`Set Up Listing`** button when `listingCount === 0`.
+- **Verification**: Full monorepo `build`, `typecheck`, `lint`, `test`, and Seller Android debug APK rebuild.
+- **Manual Render deploy required**: **No** (Seller frontend only; Vercel auto-deploys from `main`).
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

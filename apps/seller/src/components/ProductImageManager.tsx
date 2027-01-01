@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, ImagePlus, RefreshCw, Star, Trash2, UploadCloud } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, ErrorMessage } from '@marketplace/ui';
-import { appConfig } from '../lib/api';
+import { appConfig, authorizedFetch } from '../lib/api';
 
 export const MAX_PRODUCT_IMAGES = 5;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -127,7 +127,7 @@ export function ProductImageManager({
         loadingIdsRef.current.add(item.assetId);
         void (async () => {
           try {
-            const res = await fetch(`${appConfig.apiBaseUrl}/files/${item.assetId}`, {
+            const res = await authorizedFetch(`${appConfig.apiBaseUrl}/files/${item.assetId}`, {
               headers: { Authorization: `Bearer ${accessToken}` },
             });
             if (!res.ok) return;
@@ -173,7 +173,7 @@ export function ProductImageManager({
       const fd = new FormData();
       fd.append('file', file);
       fd.append('category', 'PRODUCT_IMAGE');
-      const res = await fetch(`${appConfig.apiBaseUrl}/files/upload`, {
+      const res = await authorizedFetch(`${appConfig.apiBaseUrl}/files/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}` },
         body: fd,

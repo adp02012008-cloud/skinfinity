@@ -443,3 +443,21 @@
   - Release signing keystores + Google Play Console registration (not yet performed).
   - Live end-to-end staging smoke test (Products A/B/C + physical phone `RZCY603ZCGN` + Admin review) after Render deploys latest commit.
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.8B.1 — Automatic Single-Flight Token Refresh & Wizard UX Fixes (Completed)
+
+- **Root cause diagnosed**: `createApiClient` (`packages/api-client/src/index.ts`) never intercepted `401` responses to refresh expired short-lived in-memory access tokens — `restoreSellerSession()` / `restoreBuyerSession()` only ran once at app startup. After ~15 minutes, clicking **Save Draft** sent an expired Bearer token while Zustand still showed `Backend connected` and `Logout`.
+- **Centralized single-flight refresh implemented**:
+  - `packages/api-client/src/index.ts`: Added optional `onUnauthorized?: () => Promise<string | null>` with single-flight `refreshPromise` dedupe, retry-once guard (`_retried`), auth/health bypass list, and `401`-only check (never retries `403` permission errors).
+  - `apps/seller/src/lib/api.ts` + `ProductImageManager.tsx`: Wired `restoreSellerSession()` and added `authorizedFetch` for binary `FormData` uploads & blob previews.
+  - `apps/buyer/src/lib/api.ts`: Wired `restoreBuyerSession()`.
+  - `apps/admin/src/lib/api.ts`: Wired web-only MFA HttpOnly-cookie `POST /auth/refresh` (`X-Portal-Context: ADMIN`).
+- **UI & draft safety fixes**:
+  - `apps/seller/src/layouts/SellerLayout.tsx`: Added `end={to === '/products'}` so `/products/new` highlights only **Add Product**.
+  - `apps/seller/src/pages/UnifiedProductWizard.tsx`: Fixed continuous section numbering (`1 → 6` for simple products), added **Auto-generate SKU** button, expanded **Review & Submit** summary (SKU, MRP, Selling Price, Discount %, Stock, Return Window), and added seller-scoped `sessionStorage` draft recovery (`sk_seller_product_draft:{sellerId}:{userId}`).
+- **Verification**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)** · `pnpm test`: **14/14** (`15/15` API suites, `79/79` tests)
+  - Both Seller and Buyer Android debug APKs rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1`.
+- **Manual Render deploy required**: **No** (frontend & shared `@marketplace/api-client` changes only; Vercel auto-deploys all 3 websites from `main`).
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

@@ -65,6 +65,12 @@ export function UnifiedAddProductPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const accessToken = useSellerAuthStore((s) => s.accessToken);
+  const currentUser = useSellerAuthStore((s) => s.user);
+  const activeSeller = useSellerAuthStore((s) => s.activeSeller);
+  const draftStorageKey =
+    currentUser?.id && activeSeller?.sellerId
+      ? `sk_seller_product_draft:${activeSeller.sellerId}:${currentUser.id}`
+      : null;
 
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [catSearch, setCatSearch] = useState('');
@@ -147,6 +153,82 @@ export function UnifiedAddProductPage() {
   const brands = brandData?.data ?? [];
   const deliveryRules = deliveryData?.data ?? [];
   const existingResults = existingCatData?.data ?? [];
+
+  // Restore seller-scoped unsaved draft safely (never across different seller accounts)
+  useEffect(() => {
+    if (!draftStorageKey) return;
+    try {
+      const raw = window.sessionStorage.getItem(draftStorageKey);
+      if (!raw) return;
+      const d = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof d.name === 'string' && d.name) setName(d.name);
+      if (typeof d.shortDescription === 'string') setShortDescription(d.shortDescription);
+      if (typeof d.description === 'string') setDescription(d.description);
+      if (typeof d.categoryId === 'string') setCategoryId(d.categoryId);
+      if (typeof d.brandId === 'string') setBrandId(d.brandId);
+      if (typeof d.warranty === 'string') setWarranty(d.warranty);
+      if (typeof d.specsText === 'string') setSpecsText(d.specsText);
+      if (typeof d.simpleSku === 'string') setSimpleSku(d.simpleSku);
+      if (typeof d.simpleMrp === 'string') setSimpleMrp(d.simpleMrp);
+      if (typeof d.simplePrice === 'string') setSimplePrice(d.simplePrice);
+      if (typeof d.simpleStock === 'string') setSimpleStock(d.simpleStock);
+      if (typeof d.safetyStock === 'string') setSafetyStock(d.safetyStock);
+      if (typeof d.returnWindowDays === 'string') setReturnWindowDays(d.returnWindowDays);
+    } catch {
+      // Ignore corrupt session draft safely.
+    }
+  }, [draftStorageKey]);
+
+  useEffect(() => {
+    if (!draftStorageKey || !dirty) return;
+    try {
+      window.sessionStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({
+          name,
+          shortDescription,
+          description,
+          categoryId,
+          brandId,
+          warranty,
+          specsText,
+          simpleSku,
+          simpleMrp,
+          simplePrice,
+          simpleStock,
+          safetyStock,
+          returnWindowDays,
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }, [
+    draftStorageKey,
+    dirty,
+    name,
+    shortDescription,
+    description,
+    categoryId,
+    brandId,
+    warranty,
+    specsText,
+    simpleSku,
+    simpleMrp,
+    simplePrice,
+    simpleStock,
+    safetyStock,
+    returnWindowDays,
+  ]);
+
+  const clearDraftStorage = () => {
+    if (!draftStorageKey) return;
+    try {
+      window.sessionStorage.removeItem(draftStorageKey);
+    } catch {
+      // Ignore cleanup errors.
+    }
+  };
 
   useEffect(() => {
     if (!dirty) return;
@@ -354,6 +436,7 @@ export function UnifiedAddProductPage() {
         },
         accessToken,
       );
+      clearDraftStorage();
       setDirty(false);
       await qc.invalidateQueries({ queryKey: ['seller', 'products'] });
       await qc.invalidateQueries({ queryKey: ['seller', 'listings'] });
@@ -380,7 +463,10 @@ export function UnifiedAddProductPage() {
         <Button
           variant="outline"
           onClick={() => {
-            if (!dirty || window.confirm('Discard unsaved changes and go back?')) navigate('/products');
+            if (!dirty || window.confirm('Discard unsaved changes and go back?')) {
+              clearDraftStorage();
+              navigate('/products');
+            }
           }}
         >
           Cancel
@@ -690,9 +776,18 @@ export function UnifiedAddProductPage() {
                 ) : null}
               </div>
             ) : (
-              /* Section 6 — Simple Product Pricing & Inventory */
+              /* Section 4 (Simple) — Pricing & Inventory */
               <div className="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-3">
-                <Input label="Seller SKU" value={simpleSku} placeholder={suggestedSku} onChange={(e) => { setSimpleSku(e.target.value); setDirty(true); }} />
+                <div className="space-y-1">
+                  <Input label="Seller SKU" value={simpleSku} placeholder={suggestedSku} onChange={(e) => { setSimpleSku(e.target.value); setDirty(true); }} />
+                  <button
+                    type="button"
+                    onClick={() => { setSimpleSku(suggestedSku); setDirty(true); }}
+                    className="text-[11px] font-medium text-indigo-600 hover:underline"
+                  >
+                    Auto-generate SKU ({suggestedSku})
+                  </button>
+                </div>
                 <Input label="MRP (₹)" type="number" min="0" value={simpleMrp} onChange={(e) => { setSimpleMrp(e.target.value); setDirty(true); }} required />
                 <Input label={`Selling Price (₹)${discountPct(simplePrice, simpleMrp) > 0 ? ` — ${discountPct(simplePrice, simpleMrp)}% off` : ''}`} type="number" min="0" value={simplePrice} onChange={(e) => { setSimplePrice(e.target.value); setDirty(true); }} required />
                 <Input label="Initial Stock" type="number" min="0" value={simpleStock} onChange={(e) => { setSimpleStock(e.target.value); setDirty(true); }} />
@@ -702,10 +797,10 @@ export function UnifiedAddProductPage() {
             )}
           </Card>
 
-          {/* Section 7 — Delivery & Returns */}
+          {/* Delivery & Return Policy (Section 5) */}
           <Card className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">7. Delivery &amp; Return Policy</h2>
+              <h2 className="text-base font-semibold text-slate-900">5. Delivery &amp; Return Policy</h2>
               <Link to="/settings/delivery" className="text-xs font-medium text-indigo-600 hover:underline">Manage PIN Rules</Link>
             </div>
             {deliveryRules.length === 0 ? (
@@ -722,13 +817,22 @@ export function UnifiedAddProductPage() {
             )}
           </Card>
 
-          {/* Section 8 — Review & Submit */}
+          {/* Review & Submit (Section 6) */}
           <Card className="space-y-4">
-            <h2 className="text-base font-semibold text-slate-900">8. Review &amp; Submit</h2>
-            <div className="grid gap-2 text-sm text-slate-700 sm:grid-cols-3">
-              <div><span className="text-xs uppercase text-slate-500">Product</span><p className="font-semibold text-slate-900">{name || '—'}</p></div>
-              <div><span className="text-xs uppercase text-slate-500">Images</span><p className="font-semibold text-slate-900">{images.filter((i) => i.status === 'ready').length} / {MAX_PRODUCT_IMAGES}</p></div>
-              <div><span className="text-xs uppercase text-slate-500">Variants / Offers</span><p className="font-semibold text-slate-900">{hasVariations ? `${variants.filter((v) => v.enabled).length} variants` : '1 simple listing'}</p></div>
+            <h2 className="text-base font-semibold text-slate-900">6. Review &amp; Submit</h2>
+            <div className="grid gap-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700 sm:grid-cols-4">
+              <div><span className="text-[11px] uppercase text-slate-500">Product</span><p className="font-semibold text-slate-900">{name || '—'}</p></div>
+              <div><span className="text-[11px] uppercase text-slate-500">Images</span><p className="font-semibold text-slate-900">{images.filter((i) => i.status === 'ready').length} / {MAX_PRODUCT_IMAGES}</p></div>
+              <div><span className="text-[11px] uppercase text-slate-500">Configuration</span><p className="font-semibold text-slate-900">{hasVariations ? `${variants.filter((v) => v.enabled).length} variants` : 'Simple product'}</p></div>
+              <div><span className="text-[11px] uppercase text-slate-500">Return Window</span><p className="font-semibold text-slate-900">{returnWindowDays || '7'} days</p></div>
+              {!hasVariations ? (
+                <>
+                  <div><span className="text-[11px] uppercase text-slate-500">SKU</span><p className="font-mono text-xs font-semibold text-slate-900">{(simpleSku.trim() || suggestedSku).toUpperCase()}</p></div>
+                  <div><span className="text-[11px] uppercase text-slate-500">MRP</span><p className="font-semibold text-slate-900">{simpleMrp ? `₹${simpleMrp}` : '—'}</p></div>
+                  <div><span className="text-[11px] uppercase text-slate-500">Selling Price</span><p className="font-semibold text-slate-900">{simplePrice ? `₹${simplePrice}` : '—'}{discountPct(simplePrice, simpleMrp) > 0 ? ` (${discountPct(simplePrice, simpleMrp)}% off)` : ''}</p></div>
+                  <div><span className="text-[11px] uppercase text-slate-500">Initial Stock</span><p className="font-semibold text-slate-900">{simpleStock || '0'} units</p></div>
+                </>
+              ) : null}
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button variant="outline" disabled={busy} onClick={() => handleUnifiedSubmit(false)}>

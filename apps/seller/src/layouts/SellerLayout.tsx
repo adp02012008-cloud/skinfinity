@@ -107,6 +107,7 @@ export function SellerLayout() {
                   <NavLink
                     key={to}
                     to={to}
+                    end={to === '/products'}
                     className={({ isActive }) =>
                       cn(
                         'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
@@ -181,6 +182,7 @@ export function SellerLayout() {
                       <NavLink
                         key={to}
                         to={to}
+                        end={to === '/products'}
                         onClick={() => setMobileMenuOpen(false)}
                         className={({ isActive }) =>
                           cn(

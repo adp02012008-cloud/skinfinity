@@ -38,6 +38,12 @@ export class ApiClientError extends Error {
 export interface ApiClientConfig {
   baseUrl: string;
   timeoutMs?: number;
+  /**
+   * Optional single-flight callback invoked once on a 401 response for an
+   * authenticated request. Should return a fresh access token on success or
+   * null if the session cannot be recovered.
+   */
+  onUnauthorized?: () => Promise<string | null>;
 }
 
 export interface ApiRequestOptions extends RequestInit {
@@ -111,8 +117,31 @@ function buildUrl(
 export function createApiClient(config: ApiClientConfig): ApiClient {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   const defaultTimeoutMs = config.timeoutMs ?? 10_000;
+  let refreshPromise: Promise<string | null> | null = null;
 
-  async function request<T>(path: string, init: ApiRequestOptions = {}): Promise<T> {
+  const isAuthBypassPath = (path: string): boolean => {
+    const p = path.toLowerCase();
+    return (
+      p.includes('/auth/login') ||
+      p.includes('/auth/register') ||
+      p.includes('/auth/refresh') ||
+      p.includes('/auth/logout') ||
+      p.includes('/seller/register') ||
+      p.startsWith('/health')
+    );
+  };
+
+  async function runSingleFlightRefresh(): Promise<string | null> {
+    if (!config.onUnauthorized) return null;
+    if (!refreshPromise) {
+      refreshPromise = config.onUnauthorized().finally(() => {
+        refreshPromise = null;
+      });
+    }
+    return refreshPromise;
+  }
+
+  async function request<T>(path: string, init: ApiRequestOptions = {}, _retried = false): Promise<T> {
     const { query, timeoutMs = defaultTimeoutMs, signal, ...fetchInit } = init;
     const url = buildUrl(baseUrl, path, query);
     const headers = new Headers(fetchInit.headers);
@@ -134,6 +163,22 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         credentials: 'include',
         signal: controller.signal,
       });
+
+      if (
+        response.status === 401 &&
+        !_retried &&
+        config.onUnauthorized &&
+        headers.has('Authorization') &&
+        !isAuthBypassPath(path)
+      ) {
+        clearTimeout(timer);
+        const freshToken = await runSingleFlightRefresh();
+        if (freshToken) {
+          const retryHeaders = new Headers(fetchInit.headers);
+          retryHeaders.set('Authorization', `Bearer ${freshToken}`);
+          return request<T>(path, { ...init, headers: retryHeaders }, true);
+        }
+      }
 
       if (!response.ok) {
         let payload: ApiErrorResponse | ApiErrorEnvelope | undefined;

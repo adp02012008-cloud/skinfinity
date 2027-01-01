@@ -461,3 +461,18 @@
   - Both Seller and Buyer Android debug APKs rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1`.
 - **Manual Render deploy required**: **No** (frontend & shared `@marketplace/api-client` changes only; Vercel auto-deploys all 3 websites from `main`).
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.8B.2 — Seller Login Status Routing & Synchronization (Completed)
+
+- **Root cause diagnosed**: `SellerLoginPage` (`apps/seller/src/pages/AuthPages.tsx`) hardcoded `navigate('/verification-pending')` after every login regardless of the seller's actual status.
+- **Fixes implemented**:
+  - `apps/seller/src/stores/authStore.ts`: Added `resolveSellerLandingPath` and `isSellerFullyApproved` helpers (never treats missing/unknown status as `PENDING`), plus `updateActiveSeller`.
+  - `apps/seller/src/pages/AuthPages.tsx`: `SellerLoginPage` now calls `GET /seller/profile` after login and routes based on authoritative status (`APPROVED` + `ACTIVE` → `/dashboard`, `REJECTED` → `/verification-rejected`, `PENDING`/`UNDER_REVIEW` → `/verification-pending`, `DRAFT`/`INCOMPLETE` → `/onboarding`, `SUSPENDED` → `/account-suspended`), with Retry on failure. `SellerStatusPage` now auto-redirects approved sellers to `/dashboard` and provides **Refresh Status**, timestamp, admin note, **Resume Onboarding**, and **Logout**.
+  - `apps/seller/src/routes/RouteGuards.tsx`: Updated `ProtectedSellerRoute` to redirect non-approved sellers using `resolveSellerLandingPath`.
+  - `apps/seller/src/layouts/SellerLayout.tsx`: Hides store management navigation sections until the seller is `APPROVED` and `ACTIVE`.
+- **Verification**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)** · `pnpm test`: **14/14** (`15/15` API suites, `79/79` tests)
+  - Seller Android debug APK rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1`.
+- **Manual Render deploy required**: **No** (Seller frontend only; Vercel auto-deploys from `main`).
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

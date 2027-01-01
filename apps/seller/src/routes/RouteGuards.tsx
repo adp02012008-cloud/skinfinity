@@ -1,7 +1,7 @@
 import { Skeleton } from '@marketplace/ui';
 import { Suspense } from 'react';
 import { Navigate } from 'react-router-dom';
-import { useSellerAuthStore } from '../stores/authStore';
+import { isSellerFullyApproved, resolveSellerLandingPath, useSellerAuthStore } from '../stores/authStore';
 
 export function RouteFallback() {
   return (
@@ -23,11 +23,11 @@ export function ProtectedSellerRoute({ children }: { children: React.ReactNode }
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (activeSeller && activeSeller.accountStatus === 'SUSPENDED') {
-    return <Navigate to="/account-suspended" replace />;
-  }
-  if (activeSeller && activeSeller.verificationStatus !== 'APPROVED') {
-    return <Navigate to="/verification-pending" replace />;
+  if (activeSeller && !isSellerFullyApproved(activeSeller)) {
+    const target = resolveSellerLandingPath(activeSeller);
+    if (target && target !== '/dashboard') {
+      return <Navigate to={target} replace />;
+    }
   }
   return <LazyPage>{children}</LazyPage>;
 }

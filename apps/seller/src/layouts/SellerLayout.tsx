@@ -21,7 +21,7 @@ import { cn } from '@marketplace/utilities';
 import { useBackendHealth } from '../hooks/useBackendHealth';
 import { appConfig } from '../lib/api';
 import { clearStoredAuth } from '../lib/secureAuth';
-import { useSellerAuthStore } from '../stores/authStore';
+import { isSellerFullyApproved, useSellerAuthStore } from '../stores/authStore';
 
 const navSections = [
   {
@@ -65,6 +65,8 @@ export function SellerLayout() {
   const activeSeller = useSellerAuthStore((s) => s.activeSeller);
   const accessToken = useSellerAuthStore((s) => s.accessToken);
   const clearSession = useSellerAuthStore((s) => s.clearSession);
+  const canManageStore = isSellerFullyApproved(activeSeller);
+  const visibleSections = canManageStore ? navSections : [];
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -97,7 +99,7 @@ export function SellerLayout() {
           </div>
         </div>
         <nav className="flex-1 space-y-5 overflow-y-auto p-3">
-          {navSections.map((section) => (
+          {visibleSections.map((section) => (
             <div key={section.title}>
               <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
                 {section.title}
@@ -172,7 +174,7 @@ export function SellerLayout() {
             className="border-b border-slate-200 bg-white p-3 shadow-sm md:hidden"
           >
             <div className="space-y-4">
-              {navSections.map((section) => (
+              {visibleSections.map((section) => (
                 <div key={section.title}>
                   <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
                     {section.title}

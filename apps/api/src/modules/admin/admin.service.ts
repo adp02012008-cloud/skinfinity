@@ -476,7 +476,12 @@ export class AdminService {
     if (!allowed.has(fileId.toString())) {
       throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'Image does not belong to this revision.' });
     }
-    return this.storageService.getPrivateStream(fileId, actor);
+    const { asset, stream } = await this.storageService.getPrivateStream(fileId, actor);
+    if (!IMAGE_CATEGORIES.includes(asset.category)) {
+      stream.destroy?.();
+      throw new NotFoundException({ code: ERROR_CODES.FILE_NOT_FOUND, message: 'Only product images can be previewed through this endpoint.' });
+    }
+    return { asset, stream };
   }
 
   async approveProductRevision(actor: AuthContext, revisionId: Types.ObjectId) {

@@ -174,7 +174,7 @@ export class AdminController {
     res.setHeader('Content-Type', asset.mimeType);
     res.setHeader('Content-Length', String(asset.storedSize));
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('Cache-Control', 'private, no-store');
     stream.on('error', () => {
       if (!res.headersSent) res.status(404).end();
     });
@@ -214,7 +214,7 @@ export class AdminController {
     res.setHeader('Content-Type', asset.mimeType);
     res.setHeader('Content-Length', String(asset.storedSize));
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('Cache-Control', 'private, no-store');
     stream.on('error', () => {
       if (!res.headersSent) res.status(404).end();
     });

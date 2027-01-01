@@ -503,18 +503,25 @@ export class AdminService {
   }
 
   async rejectProductRevision(actor: AuthContext, revisionId: Types.ObjectId, reason: string) {
+    const cleanReason = (reason ?? '').trim();
+    if (!cleanReason || cleanReason.length < 3 || ['null', 'undefined'].includes(cleanReason.toLowerCase())) {
+      throw new BadRequestException({
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'A meaningful rejection reason (at least 3 characters) is required.',
+      });
+    }
     if (!this.revisionModel) {
       throw new ServiceUnavailableException({ code: ERROR_CODES.DATABASE_UNAVAILABLE, message: 'Revision model unavailable.' });
     }
     const updatedRev = await this.revisionModel.findOneAndUpdate(
       { _id: revisionId, status: 'PENDING_APPROVAL' },
-      { $set: { status: 'REJECTED', rejectionReason: reason, reviewedBy: new Types.ObjectId(actor.userId), reviewedAt: new Date() } },
+      { $set: { status: 'REJECTED', rejectionReason: cleanReason, reviewedBy: new Types.ObjectId(actor.userId), reviewedAt: new Date() } },
       { new: true },
     );
     if (!updatedRev) {
       throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Revision not found or not pending approval.' });
     }
-    await this.logAudit(actor, 'PRODUCT_REVISION_REJECTED', 'product_revisions', revisionId.toString(), { reason });
+    await this.logAudit(actor, 'PRODUCT_REVISION_REJECTED', 'product_revisions', revisionId.toString(), { reason: cleanReason });
     return updatedRev;
   }
 
@@ -585,14 +592,21 @@ export class AdminService {
   }
 
   async rejectProduct(actor: AuthContext, productId: Types.ObjectId, reason: string) {
+    const cleanReason = (reason ?? '').trim();
+    if (!cleanReason || cleanReason.length < 3 || ['null', 'undefined'].includes(cleanReason.toLowerCase())) {
+      throw new BadRequestException({
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'A meaningful rejection reason (at least 3 characters) is required.',
+      });
+    }
     const { productModel } = this.requireModels();
     const updated = await productModel.findOneAndUpdate(
       { _id: productId, approvalStatus: 'PENDING_APPROVAL' },
-      { $set: { approvalStatus: 'REJECTED', rejectionReason: reason } },
+      { $set: { approvalStatus: 'REJECTED', rejectionReason: cleanReason } },
       { new: true },
     );
     if (!updated) throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Product not found or not pending approval.' });
-    await this.logAudit(actor, 'PRODUCT_REJECTED', 'products', productId.toString(), { reason });
+    await this.logAudit(actor, 'PRODUCT_REJECTED', 'products', productId.toString(), { reason: cleanReason });
     return updated;
   }
 

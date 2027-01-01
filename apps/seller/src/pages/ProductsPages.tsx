@@ -784,7 +784,23 @@ export function EditProductPage() {
         />
       ) : null}
 
-      {isApproved ? <RevisionRequestCard product={product} revisions={workspace.revisions} /> : null}
+      {isApproved && workspace.listings.length > 0 ? (
+        <ApprovedCommercialCard
+          productId={pid}
+          listings={workspace.listings}
+          inventory={workspace.inventory}
+          variants={workspace.variants}
+        />
+      ) : null}
+
+      {isApproved ? (
+        <RevisionRequestCard
+          product={product}
+          revisions={workspace.revisions}
+          categories={categories}
+          brands={brands}
+        />
+      ) : null}
     </div>
   );
 }
@@ -866,7 +882,7 @@ function ConfigureListingCard({
       <div>
         <Badge tone="warning">Listing Not Configured</Badge>
         <h2 className="mt-2 text-lg font-semibold text-slate-900">
-          Product approved. Configure pricing and stock to start selling.
+          Your product is approved. Configure pricing and inventory to start selling.
         </h2>
         <p className="text-xs text-slate-600">
           This product was approved before unified creation. Add your SKU, price, and stock below without reapproval or duplicate products.
@@ -912,7 +928,7 @@ function ConfigureListingCard({
         </label>
         <div className="flex justify-end">
           <Button type="submit" disabled={busy}>
-            {busy ? 'Creating Listing...' : 'Create Listing & Inventory'}
+            {busy ? 'Saving...' : 'Save Selling Details'}
           </Button>
         </div>
       </form>
@@ -920,33 +936,255 @@ function ConfigureListingCard({
   );
 }
 
+function ApprovedCommercialCard({
+  productId,
+  listings,
+  inventory,
+  variants,
+}: {
+  productId: string;
+  listings: WorkspacePayload['listings'];
+  inventory: WorkspacePayload['inventory'];
+  variants: WorkspacePayload['variants'];
+}) {
+  const accessToken = useSellerAuthStore((s) => s.accessToken);
+  const qc = useQueryClient();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [editingListingId, setEditingListingId] = useState<string | null>(null);
+  const [priceInr, setPriceInr] = useState('');
+  const [mrpInr, setMrpInr] = useState('');
+  const [returnDays, setReturnDays] = useState('7');
+  const [adjReason, setAdjReason] = useState('Direct stock adjustment');
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['seller', 'product-workspace', productId] });
+    void qc.invalidateQueries({ queryKey: ['seller', 'products'] });
+    void qc.invalidateQueries({ queryKey: ['seller', 'listings'] });
+    void qc.invalidateQueries({ queryKey: ['seller', 'inventory'] });
+  };
+
+  const savePrice = useMutation({
+    mutationFn: (id: string) =>
+      apiClient.patch(
+        `/seller/listings/${id}`,
+        {
+          sellingPricePaise: Math.round(Number(priceInr) * 100),
+          mrpPaise: Math.round(Number(mrpInr) * 100),
+          returnWindowDays: Math.max(0, Math.min(60, Math.floor(Number(returnDays || 7)))),
+        },
+        accessToken ?? undefined,
+      ),
+    onSuccess: () => {
+      setEditingListingId(null);
+      setErrMsg(null);
+      setMsg('Pricing and return window updated directly.');
+      invalidate();
+    },
+    onError: (e) => setErrMsg(e instanceof Error ? e.message : 'Unable to update pricing.'),
+  });
+
+  const toggleStatus = useMutation({
+    mutationFn: ({ id, op }: { id: string; op: 'activate' | 'deactivate' }) =>
+      apiClient.post(`/seller/listings/${id}/${op}`, {}, accessToken ?? undefined),
+    onSuccess: () => {
+      setErrMsg(null);
+      setMsg('Listing status updated.');
+      invalidate();
+    },
+    onError: (e) => setErrMsg(e instanceof Error ? e.message : 'Unable to change listing status.'),
+  });
+
+  const adjustStock = useMutation({
+    mutationFn: ({ invId, delta }: { invId: string; delta: number }) =>
+      apiClient.post(
+        `/seller/inventory/${invId}/adjust`,
+        { delta, reason: adjReason.trim() || 'Direct stock adjustment' },
+        accessToken ?? undefined,
+      ),
+    onSuccess: () => {
+      setErrMsg(null);
+      setMsg('Stock adjusted and recorded in inventory history.');
+      invalidate();
+    },
+    onError: (e) => setErrMsg(e instanceof Error ? e.message : 'Unable to adjust stock.'),
+  });
+
+  return (
+    <Card className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Direct Commercial Management</h2>
+          <p className="text-xs text-slate-600">
+            Update pricing, return window, stock, and listing status directly here — no reapproval needed.
+          </p>
+        </div>
+        <Input
+          label="Stock Adjustment Reason"
+          value={adjReason}
+          onChange={(e) => setAdjReason(e.target.value)}
+        />
+      </div>
+      {errMsg ? <ErrorMessage message={errMsg} /> : null}
+      {msg ? <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{msg}</p> : null}
+      <div className="space-y-3">
+        {listings.map((l) => {
+          const inv = inventory.find((i) => i.listingId === l._id);
+          const v = l.variantId ? variants.find((x) => x._id === l.variantId) : null;
+          const vLabel = v
+            ? [v.colour, v.size, v.weightOrVolume].filter(Boolean).join(' / ') || v.variantCode
+            : 'Simple Product Offer';
+          const isEditing = editingListingId === l._id;
+          return (
+            <div key={l._id} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{vLabel}</p>
+                  <p className="font-mono text-xs text-slate-600">SKU: {l.sellerSku} · Return: {l.returnWindowDays} days</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge tone={statusBadgeTone(l.listingStatus)}>{l.listingStatus}</Badge>
+                  {l.listingStatus === 'ACTIVE' ? (
+                    <Button size="sm" variant="outline" onClick={() => toggleStatus.mutate({ id: l._id, op: 'deactivate' })}>
+                      Deactivate
+                    </Button>
+                  ) : (
+                    <Button size="sm" onClick={() => toggleStatus.mutate({ id: l._id, op: 'activate' })}>
+                      Activate
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {isEditing ? (
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <Input label="MRP (₹)" type="number" min="0" value={mrpInr} onChange={(e) => setMrpInr(e.target.value)} />
+                  <Input label="Selling Price (₹)" type="number" min="0" value={priceInr} onChange={(e) => setPriceInr(e.target.value)} />
+                  <Input label="Return Days" type="number" min="0" max="60" value={returnDays} onChange={(e) => setReturnDays(e.target.value)} />
+                  <div className="flex items-end gap-2">
+                    <Button size="sm" disabled={savePrice.isPending} onClick={() => savePrice.mutate(l._id)}>Save</Button>
+                    <Button size="sm" variant="outline" onClick={() => setEditingListingId(null)}>Cancel</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <div>
+                    <span className="font-bold text-slate-900">{formatPaiseToInr(l.sellingPricePaise)}</span>
+                    <span className="ml-2 text-xs text-slate-500 line-through">{formatPaiseToInr(l.mrpPaise)}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="ml-3"
+                      onClick={() => {
+                        setEditingListingId(l._id);
+                        setPriceInr(String(l.sellingPricePaise / 100));
+                        setMrpInr(String(l.mrpPaise / 100));
+                        setReturnDays(String(l.returnWindowDays ?? 7));
+                      }}
+                    >
+                      Edit Price
+                    </Button>
+                  </div>
+                  {inv ? (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span>Avail: <strong>{inv.availableQuantity}</strong> · Rsv: <strong>{inv.reservedQuantity}</strong></span>
+                      <Button size="sm" variant="outline" onClick={() => adjustStock.mutate({ invId: inv._id, delta: 1 })}>+1</Button>
+                      <Button size="sm" variant="outline" onClick={() => adjustStock.mutate({ invId: inv._id, delta: 10 })}>+10</Button>
+                      <Button size="sm" variant="outline" disabled={inv.availableQuantity < 1} onClick={() => adjustStock.mutate({ invId: inv._id, delta: -1 })}>−1</Button>
+                    </div>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 function RevisionRequestCard({
   product,
   revisions,
+  categories,
+  brands,
 }: {
   product: SellerProductRecord;
   revisions: WorkspacePayload['revisions'];
+  categories: Array<{ id?: string; _id?: string; name: string }>;
+  brands: Array<{ id?: string; _id?: string; name: string }>;
 }) {
   const accessToken = useSellerAuthStore((s) => s.accessToken);
   const qc = useQueryClient();
   const pid = productIdOf(product);
+  const initialAttrs = product.attributes ?? {};
   const [nextName, setNextName] = useState(product.name);
+  const [nextShortDesc, setNextShortDesc] = useState(product.shortDescription ?? '');
   const [nextDesc, setNextDesc] = useState(product.description ?? '');
+  const [nextCategoryId, setNextCategoryId] = useState(product.categoryId ?? '');
+  const [nextBrandId, setNextBrandId] = useState(product.brandId ?? '');
+  const [nextWarranty, setNextWarranty] = useState(initialAttrs.warranty !== undefined ? String(initialAttrs.warranty) : '');
+  const [nextSpecsText, setNextSpecsText] = useState(
+    Object.entries(initialAttrs).filter(([k]) => k !== 'warranty').map(([k, v]) => `${k}: ${String(v)}`).join('\n'),
+  );
+  const [nextSeoTitle, setNextSeoTitle] = useState(product.seoTitle ?? '');
+  const [nextSeoDesc, setNextSeoDesc] = useState(product.seoDescription ?? '');
+  const [nextImages, setNextImages] = useState<ManagedProductImage[]>(() =>
+    (product.imageAssetIds ?? []).map((assetId, idx) => ({
+      key: `rev-existing-${assetId}-${idx}`,
+      assetId,
+      filename: `Product image ${idx + 1}`,
+      status: 'ready',
+    })),
+  );
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   const submitRev = useMutation({
-    mutationFn: () =>
-      apiClient.post(
+    mutationFn: async () => {
+      if (reason.trim().length < 3) {
+        throw new Error('Enter a meaningful revision reason (at least 3 characters).');
+      }
+      if (nextImages.some((i) => i.status === 'uploading')) {
+        throw new Error('Wait for image uploads to finish before submitting the revision.');
+      }
+      if (nextImages.some((i) => i.status === 'failed')) {
+        throw new Error('Remove or retry failed images before submitting the revision.');
+      }
+      const nextAttrs: Record<string, string> = {};
+      if (nextWarranty.trim()) nextAttrs.warranty = nextWarranty.trim();
+      for (const line of nextSpecsText.split('\n')) {
+        const idx = line.indexOf(':');
+        if (idx > 0) {
+          const k = line.slice(0, idx).trim();
+          const v = line.slice(idx + 1).trim();
+          if (k && v) nextAttrs[k] = v;
+        }
+      }
+      const readyImgIds = Array.from(
+        new Set(nextImages.filter((i) => i.status === 'ready' && i.assetId).map((i) => i.assetId!)),
+      );
+      const prevImgIds = product.imageAssetIds ?? [];
+      const imgsChanged = JSON.stringify(readyImgIds) !== JSON.stringify(prevImgIds);
+
+      return apiClient.post(
         `/seller/products/${pid}/revisions`,
         {
           ...(nextName.trim() !== product.name ? { name: nextName.trim() } : {}),
+          ...(nextShortDesc.trim() !== (product.shortDescription ?? '') ? { shortDescription: nextShortDesc.trim() } : {}),
           ...(nextDesc.trim() !== (product.description ?? '') ? { description: nextDesc.trim() } : {}),
-          reason: reason.trim() || undefined,
+          ...(nextCategoryId && nextCategoryId !== product.categoryId ? { categoryId: nextCategoryId } : {}),
+          ...(nextBrandId !== (product.brandId ?? '') ? { brandId: nextBrandId || null } : {}),
+          ...(nextSeoTitle.trim() !== (product.seoTitle ?? '') ? { seoTitle: nextSeoTitle.trim() } : {}),
+          ...(nextSeoDesc.trim() !== (product.seoDescription ?? '') ? { seoDescription: nextSeoDesc.trim() } : {}),
+          ...(JSON.stringify(nextAttrs) !== JSON.stringify(initialAttrs) ? { attributes: nextAttrs } : {}),
+          ...(imgsChanged ? { imageAssetIds: readyImgIds } : {}),
+          reason: reason.trim(),
         },
         accessToken ?? undefined,
-      ),
+      );
+    },
     onSuccess: () => {
       setErrMsg(null);
       setMsg('Revision request submitted for administrator review. Live product stays unchanged until approved.');
@@ -964,17 +1202,51 @@ function RevisionRequestCard({
       <div>
         <h2 className="text-lg font-semibold text-slate-900">Request Catalogue Revision</h2>
         <p className="text-xs text-slate-600">
-          Updates to approved shared product details require admin approval. Live listings remain active while reviewed.
+          Propose updates to name, descriptions, category, brand, warranty, specifications, images, or SEO. Live listings remain unchanged until admin approval.
         </p>
       </div>
       {errMsg ? <ErrorMessage message={errMsg} /> : null}
       {msg ? <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{msg}</p> : null}
       <Input label="Proposed Product Name" value={nextName} onChange={(e) => setNextName(e.target.value)} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="revCat" className="mb-1 block text-sm font-medium text-slate-700">Category</label>
+          <select id="revCat" value={nextCategoryId} onChange={(e) => setNextCategoryId(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm">
+            {categories.map((c) => {
+              const cid = c.id ?? c._id ?? '';
+              return <option key={cid} value={cid}>{c.name}</option>;
+            })}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="revBrand" className="mb-1 block text-sm font-medium text-slate-700">Brand</label>
+          <select id="revBrand" value={nextBrandId} onChange={(e) => setNextBrandId(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm">
+            <option value="">Unbranded / No brand</option>
+            {brands.map((b) => {
+              const bid = b.id ?? b._id ?? '';
+              return <option key={bid} value={bid}>{b.name}</option>;
+            })}
+          </select>
+        </div>
+      </div>
+      <Input label="Short Description" value={nextShortDesc} onChange={(e) => setNextShortDesc(e.target.value)} />
       <div>
-        <label htmlFor="revDesc" className="mb-1 block text-sm font-medium text-slate-700">Proposed Description</label>
+        <label htmlFor="revDesc" className="mb-1 block text-sm font-medium text-slate-700">Proposed Full Description</label>
         <textarea id="revDesc" rows={3} value={nextDesc} onChange={(e) => setNextDesc(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
       </div>
-      <Input label="Reason for Revision" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Explain what changed and why" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Warranty" value={nextWarranty} onChange={(e) => setNextWarranty(e.target.value)} />
+        <div>
+          <label htmlFor="revSpecs" className="mb-1 block text-sm font-medium text-slate-700">Specifications (Key: Value per line)</label>
+          <textarea id="revSpecs" rows={3} value={nextSpecsText} onChange={(e) => setNextSpecsText(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+      <ProductImageManager accessToken={accessToken} value={nextImages} disabled={submitRev.isPending} onChange={setNextImages} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="SEO Title" value={nextSeoTitle} onChange={(e) => setNextSeoTitle(e.target.value)} />
+        <Input label="SEO Description" value={nextSeoDesc} onChange={(e) => setNextSeoDesc(e.target.value)} />
+      </div>
+      <Input label="Reason for Revision (required)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Explain what changed and why" required />
       <div className="flex justify-end">
         <Button disabled={submitRev.isPending} onClick={() => submitRev.mutate()}>
           {submitRev.isPending ? 'Submitting...' : 'Submit Revision Request'}

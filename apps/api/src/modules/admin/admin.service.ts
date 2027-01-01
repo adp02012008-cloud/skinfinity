@@ -16,6 +16,8 @@ import type { AuthContext } from '../auth/guards/auth.guards';
 import type { BrandDocument } from '../catalog/schemas/brand.schema';
 import type { CategoryDocument } from '../catalog/schemas/category.schema';
 import type { ProductDocument } from '../catalog/schemas/product.schema';
+import type { ProductRevisionDocument } from '../catalog/schemas/product-revision.schema';
+import type { ProductVariantDocument } from '../catalog/schemas/product-variant.schema';
 import type { SellerListingDocument } from '../catalog/schemas/seller-listing.schema';
 import type { CommissionRuleDocument } from '../finance/schemas/commission-rule.schema';
 import type { InventoryMovementDocument } from '../inventory/schemas/inventory-movement.schema';
@@ -68,6 +70,8 @@ export class AdminService {
     @Optional() @InjectModel('AuditLog') private readonly auditModel?: Model<AuditLogDocument>,
     @Optional() @InjectModel('Notification') private readonly notificationModel?: Model<NotificationDocument>,
     @Optional() private readonly storageService?: StorageService,
+    @Optional() @InjectModel('ProductVariant') private readonly variantModel?: Model<ProductVariantDocument>,
+    @Optional() @InjectModel('ProductRevision') private readonly revisionModel?: Model<ProductRevisionDocument>,
   ) {}
 
   private requireModels() {
@@ -370,18 +374,21 @@ export class AdminService {
   }
 
   async getProductDetails(productId: Types.ObjectId) {
-    const { productModel, categoryModel, brandModel, sellerModel, fileAssetModel } = this.requireModels();
+    const { productModel, categoryModel, brandModel, sellerModel, fileAssetModel, listingModel, inventoryModel } = this.requireModels();
     const product = await productModel.findById(productId).lean();
     if (!product) {
       throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Product not found.' });
     }
-    const [category, brand, seller, imageAssets] = await Promise.all([
+    const [category, brand, seller, variants, listings, revisions, imageAssets] = await Promise.all([
       categoryModel.findById(product.categoryId).select('name slug').lean(),
       product.brandId ? brandModel.findById(product.brandId).select('name slug').lean() : Promise.resolve(null),
       sellerModel
         .findById(product.createdBySellerId)
         .select('storeName businessName verificationStatus accountStatus')
         .lean(),
+      this.variantModel ? this.variantModel.find({ productId }).sort({ createdAt: 1 }).lean() : Promise.resolve([]),
+      listingModel.find({ productId }).sort({ createdAt: 1 }).lean(),
+      this.revisionModel ? this.revisionModel.find({ productId }).sort({ createdAt: -1 }).lean() : Promise.resolve([]),
       product.imageAssetIds.length > 0
         ? fileAssetModel
             .find({ _id: { $in: product.imageAssetIds }, status: 'READY' })
@@ -390,23 +397,28 @@ export class AdminService {
         : Promise.resolve([]),
     ]);
 
+    const listingIds = listings.map((l) => l._id);
+    const inventories = listingIds.length
+      ? await inventoryModel.find({ listingId: { $in: listingIds } }).select('listingId availableQuantity reservedQuantity safetyStock').lean()
+      : [];
+    const invMap = new Map(inventories.map((i) => [i.listingId.toString(), i]));
+
     const assetMap = new Map(imageAssets.map((a) => [a._id.toString(), a]));
-    const orderedImages = product.imageAssetIds
-      .map((id, index) => {
-        const asset = assetMap.get(id.toString());
-        return {
-          id: id.toString(),
-          isPrimary: index === 0,
-          order: index,
-          originalFilename: asset?.originalFilename ?? null,
-          mimeType: asset?.mimeType ?? null,
-          size: asset?.storedSize ?? null,
-          width: asset?.width ?? null,
-          height: asset?.height ?? null,
-          accessLevel: asset?.accessLevel ?? null,
-          status: asset?.status ?? 'MISSING',
-        };
-      });
+    const orderedImages = product.imageAssetIds.map((id, index) => {
+      const asset = assetMap.get(id.toString());
+      return {
+        id: id.toString(),
+        isPrimary: index === 0,
+        order: index,
+        originalFilename: asset?.originalFilename ?? null,
+        mimeType: asset?.mimeType ?? null,
+        size: asset?.storedSize ?? null,
+        width: asset?.width ?? null,
+        height: asset?.height ?? null,
+        accessLevel: asset?.accessLevel ?? null,
+        status: asset?.status ?? 'MISSING',
+      };
+    });
 
     return {
       product,
@@ -414,7 +426,111 @@ export class AdminService {
       brand,
       seller,
       images: orderedImages,
+      variants: variants.map((v) => ({
+        id: v._id.toString(),
+        variantCode: v.variantCode,
+        size: v.size ?? null,
+        colour: v.colour ?? null,
+        weightOrVolume: v.weightOrVolume ?? null,
+        attributes: v.attributes ?? {},
+        imageAssetIds: (v.imageAssetIds ?? []).map((id) => id.toString()),
+        isActive: v.isActive,
+      })),
+      listings: listings.map((l) => {
+        const inv = invMap.get(l._id.toString());
+        return {
+          id: l._id.toString(),
+          sellerId: l.sellerId.toString(),
+          variantId: l.variantId?.toString() ?? null,
+          sellerSku: l.sellerSku,
+          sellingPricePaise: l.sellingPricePaise,
+          mrpPaise: l.mrpPaise,
+          listingStatus: l.listingStatus,
+          availableQuantity: inv?.availableQuantity ?? 0,
+          reservedQuantity: inv?.reservedQuantity ?? 0,
+        };
+      }),
+      revisions,
     };
+  }
+
+  async approveProductRevision(actor: AuthContext, revisionId: Types.ObjectId) {
+    if (!this.revisionModel) {
+      throw new ServiceUnavailableException({ code: ERROR_CODES.DATABASE_UNAVAILABLE, message: 'Revision model unavailable.' });
+    }
+    const { productModel, fileAssetModel } = this.requireModels();
+    const rev = await this.revisionModel.findById(revisionId);
+    if (!rev) throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Revision not found.' });
+    if (rev.status !== 'PENDING_APPROVAL') {
+      throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Revision is not pending approval.' });
+    }
+    const proposed = rev.proposedChanges ?? {};
+    const update: Record<string, unknown> = {};
+    const unset: Record<string, 1> = {};
+    if (proposed.name !== undefined) update.name = proposed.name;
+    if (proposed.shortDescription !== undefined) update.shortDescription = proposed.shortDescription;
+    if (proposed.description !== undefined) update.description = proposed.description;
+    if (proposed.categoryId !== undefined) update.categoryId = new Types.ObjectId(proposed.categoryId);
+    if (proposed.brandId !== undefined) {
+      if (proposed.brandId) update.brandId = new Types.ObjectId(proposed.brandId);
+      else unset.brandId = 1;
+    }
+    if (proposed.attributes !== undefined) update.attributes = proposed.attributes;
+    if (proposed.seoTitle !== undefined) update.seoTitle = proposed.seoTitle;
+    if (proposed.seoDescription !== undefined) update.seoDescription = proposed.seoDescription;
+    if (proposed.imageAssetIds !== undefined) {
+      const nextImgIds = proposed.imageAssetIds.map((id) => new Types.ObjectId(id));
+      update.imageAssetIds = nextImgIds;
+      if (nextImgIds.length > 0) {
+        await fileAssetModel.updateMany({ _id: { $in: nextImgIds }, status: 'READY' }, { $set: { accessLevel: 'PUBLIC' } });
+      }
+    }
+    const updateDoc: Record<string, unknown> = {};
+    if (Object.keys(update).length) updateDoc.$set = update;
+    if (Object.keys(unset).length) updateDoc.$unset = unset;
+    if (Object.keys(updateDoc).length) {
+      await productModel.findByIdAndUpdate(rev.productId, updateDoc);
+    }
+    const updatedRev = await this.revisionModel.findByIdAndUpdate(
+      revisionId,
+      { $set: { status: 'APPROVED', reviewedBy: new Types.ObjectId(actor.userId), reviewedAt: new Date() } },
+      { new: true },
+    );
+    await this.logAudit(actor, 'PRODUCT_REVISION_APPROVED', 'product_revisions', revisionId.toString(), {
+      productId: rev.productId.toString(),
+    });
+    return updatedRev;
+  }
+
+  async rejectProductRevision(actor: AuthContext, revisionId: Types.ObjectId, reason: string) {
+    if (!this.revisionModel) {
+      throw new ServiceUnavailableException({ code: ERROR_CODES.DATABASE_UNAVAILABLE, message: 'Revision model unavailable.' });
+    }
+    const updatedRev = await this.revisionModel.findOneAndUpdate(
+      { _id: revisionId, status: 'PENDING_APPROVAL' },
+      { $set: { status: 'REJECTED', rejectionReason: reason, reviewedBy: new Types.ObjectId(actor.userId), reviewedAt: new Date() } },
+      { new: true },
+    );
+    if (!updatedRev) {
+      throw new BadRequestException({ code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Revision not found or not pending approval.' });
+    }
+    await this.logAudit(actor, 'PRODUCT_REVISION_REJECTED', 'product_revisions', revisionId.toString(), { reason });
+    return updatedRev;
+  }
+
+  async getStorageUsage() {
+    if (!this.storageService) throw new ServiceUnavailableException({ code: ERROR_CODES.STORAGE_UNAVAILABLE, message: 'Storage service unavailable.' });
+    return this.storageService.getAdminUsageReport();
+  }
+
+  async listStorageFiles(page = 1, limit = 20) {
+    if (!this.storageService) throw new ServiceUnavailableException({ code: ERROR_CODES.STORAGE_UNAVAILABLE, message: 'Storage service unavailable.' });
+    return this.storageService.listAdminFiles(page, limit);
+  }
+
+  async cleanupStorageOrphans(options?: { olderThanHours?: number; dryRun?: boolean; limit?: number }) {
+    if (!this.storageService) throw new ServiceUnavailableException({ code: ERROR_CODES.STORAGE_UNAVAILABLE, message: 'Storage service unavailable.' });
+    return this.storageService.cleanupUnreferencedUploads(options);
   }
 
   async getProductImageStream(actor: AuthContext, productId: Types.ObjectId, fileId: Types.ObjectId) {
@@ -451,9 +567,16 @@ export class AdminService {
       { $set: { approvalStatus: 'APPROVED', approvedBy: new Types.ObjectId(actor.userId), approvedAt: new Date() } },
       { new: true },
     );
-    if (product.imageAssetIds.length > 0) {
+    const allImgIds = [...(product.imageAssetIds ?? [])];
+    if (this.variantModel) {
+      const variants = await this.variantModel.find({ productId }).select('imageAssetIds').lean();
+      for (const v of variants) {
+        if (v.imageAssetIds?.length) allImgIds.push(...v.imageAssetIds);
+      }
+    }
+    if (allImgIds.length > 0) {
       await fileAssetModel.updateMany(
-        { _id: { $in: product.imageAssetIds }, status: 'READY' },
+        { _id: { $in: allImgIds }, status: 'READY' },
         { $set: { accessLevel: 'PUBLIC' } },
       );
     }

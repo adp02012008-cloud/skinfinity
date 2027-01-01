@@ -23,7 +23,7 @@ const SellerShipmentDetailPage = lazy(() => import('../pages/ShipmentsPages').th
 const SellerShipmentsPage = lazy(() => import('../pages/ShipmentsPages').then((m) => ({ default: m.SellerShipmentsPage })));
 const DashboardPage = lazy(() => import('../pages/Pages').then((m) => ({ default: m.DashboardPage })));
 const SellerProductsPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerProductsPage })));
-const AddProductPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.AddProductPage })));
+const AddProductPage = lazy(() => import('../pages/UnifiedProductWizard').then((m) => ({ default: m.UnifiedAddProductPage })));
 const EditProductPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.EditProductPage })));
 const SellerListingsPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerListingsPage })));
 const SellerInventoryPage = lazy(() => import('../pages/ProductsPages').then((m) => ({ default: m.SellerInventoryPage })));

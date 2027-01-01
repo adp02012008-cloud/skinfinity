@@ -16,6 +16,7 @@ import { SellerServiceabilitySchema } from '../modules/sellers/schemas/seller-se
 import { CategorySchema } from '../modules/catalog/schemas/category.schema';
 import { BrandSchema } from '../modules/catalog/schemas/brand.schema';
 import { ProductSchema } from '../modules/catalog/schemas/product.schema';
+import { ProductRevisionSchema } from '../modules/catalog/schemas/product-revision.schema';
 import { ProductVariantSchema } from '../modules/catalog/schemas/product-variant.schema';
 import { SellerListingSchema } from '../modules/catalog/schemas/seller-listing.schema';
 
@@ -83,6 +84,7 @@ export const ALL_SCHEMA_DEFINITIONS: ModelDefinition[] = [
   { name: 'Brand', schema: BrandSchema, collection: COLLECTIONS.BRANDS },
   { name: 'Product', schema: ProductSchema, collection: COLLECTIONS.PRODUCTS },
   { name: 'ProductVariant', schema: ProductVariantSchema, collection: COLLECTIONS.PRODUCT_VARIANTS },
+  { name: 'ProductRevision', schema: ProductRevisionSchema, collection: COLLECTIONS.PRODUCT_REVISIONS },
   { name: 'SellerListing', schema: SellerListingSchema, collection: COLLECTIONS.SELLER_LISTINGS },
   { name: 'Inventory', schema: InventorySchema, collection: COLLECTIONS.INVENTORY },
   { name: 'InventoryReservation', schema: InventoryReservationSchema, collection: COLLECTIONS.INVENTORY_RESERVATIONS },

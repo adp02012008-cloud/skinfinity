@@ -15,6 +15,7 @@ import { escapeRegex } from '../../common/utils/filter-safety.util';
 import type { BrandDocument } from '../catalog/schemas/brand.schema';
 import type { CategoryDocument } from '../catalog/schemas/category.schema';
 import type { ProductDocument } from '../catalog/schemas/product.schema';
+import type { ProductRevisionDocument, ProductRevisionSnapshot } from '../catalog/schemas/product-revision.schema';
 import type { ProductVariantDocument } from '../catalog/schemas/product-variant.schema';
 import type { SellerListingDocument } from '../catalog/schemas/seller-listing.schema';
 import type { InventoryDocument } from '../inventory/schemas/inventory.schema';
@@ -26,6 +27,8 @@ import type {
   AdjustInventoryDto,
   CreateListingDto,
   CreateProductDto,
+  CreateProductRevisionDto,
+  CreateUnifiedProductDto,
   CreateVariantDto,
   LinkSellerDocumentDto,
   UpdateInventorySettingsDto,
@@ -64,6 +67,7 @@ export class SellerPortalService {
     @Optional() @InjectModel('InventoryMovement') private readonly movementModel?: Model<InventoryMovementDocument>,
     @Optional() @InjectModel('FileAsset') private readonly fileAssetModel?: Model<FileAssetDocument>,
     @Optional() @InjectModel('Notification') private readonly notificationModel?: Model<NotificationDocument>,
+    @Optional() @InjectModel('ProductRevision') private readonly revisionModel?: Model<ProductRevisionDocument>,
   ) {}
 
   private requireModels() {
@@ -101,6 +105,7 @@ export class SellerPortalService {
       movementModel: this.movementModel,
       fileAssetModel: this.fileAssetModel,
       notificationModel: this.notificationModel,
+      revisionModel: this.revisionModel,
     };
   }
 
@@ -239,6 +244,15 @@ export class SellerPortalService {
       ]),
     ]);
 
+    const pendingOrdersCount = await sellerModel.db
+      .collection('seller_orders')
+      .countDocuments({ sellerId, orderStatus: { $in: ['CONFIRMED', 'ACCEPTED', 'PACKING', 'READY_TO_SHIP'] } })
+      .catch(() => 0);
+    const totalOrdersCount = await sellerModel.db
+      .collection('seller_orders')
+      .countDocuments({ sellerId })
+      .catch(() => 0);
+
     return {
       seller,
       products: {
@@ -257,6 +271,10 @@ export class SellerPortalService {
         lowStock: lowStockAgg,
         outOfStock: outOfStockCount,
       },
+      orders: {
+        total: totalOrdersCount,
+        pending: pendingOrdersCount,
+      },
     };
   }
 
@@ -271,33 +289,458 @@ export class SellerPortalService {
   }
 
   async searchApprovedCatalogue(query: string, page = 1, limit = 20) {
-    const { productModel } = this.requireModels();
+    const { productModel, categoryModel, variantModel } = this.requireModels();
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(Math.max(1, limit), 100);
     const filter: Record<string, unknown> = { approvalStatus: 'APPROVED' };
     if (query.trim()) {
       filter.name = { $regex: escapeRegex(query), $options: 'i' };
     }
-    const [items, total] = await Promise.all([
-      productModel.find(filter).sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+    const [products, total] = await Promise.all([
+      productModel.find(filter).sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean(),
       productModel.countDocuments(filter),
     ]);
+    const productIds = products.map((p) => p._id);
+    const catIds = Array.from(new Set(products.map((p) => p.categoryId?.toString()).filter(Boolean))).map((id) => new Types.ObjectId(id));
+    const [cats, variants] = await Promise.all([
+      catIds.length ? categoryModel.find({ _id: { $in: catIds } }).select('name').lean() : Promise.resolve([]),
+      productIds.length ? variantModel.find({ productId: { $in: productIds }, isActive: true }).lean() : Promise.resolve([]),
+    ]);
+    const catMap = new Map(cats.map((c) => [c._id.toString(), c.name]));
+    const varMap = new Map<string, typeof variants>();
+    for (const v of variants) {
+      const k = v.productId.toString();
+      const arr = varMap.get(k) ?? [];
+      arr.push(v);
+      varMap.set(k, arr);
+    }
+    const items = products.map((p) => ({
+      id: p._id.toString(),
+      name: p.name,
+      slug: p.slug,
+      shortDescription: p.shortDescription ?? '',
+      categoryId: p.categoryId?.toString() ?? '',
+      categoryName: catMap.get(p.categoryId?.toString() ?? '') ?? 'Uncategorised',
+      primaryImageId: p.imageAssetIds?.[0]?.toString() ?? null,
+      imageAssetIds: (p.imageAssetIds ?? []).map((id) => id.toString()),
+      variants: (varMap.get(p._id.toString()) ?? []).map((v) => ({
+        id: v._id.toString(),
+        variantCode: v.variantCode,
+        size: v.size ?? null,
+        colour: v.colour ?? null,
+        weightOrVolume: v.weightOrVolume ?? null,
+        attributes: v.attributes ?? {},
+        imageAssetIds: (v.imageAssetIds ?? []).map((id) => id.toString()),
+      })),
+    }));
     return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
   }
 
-  async listProducts(ctx: SellerRequestContext, params: { status?: string; search?: string; page: number; limit: number }) {
-    const { productModel } = this.requireModels();
-    const filter: Record<string, unknown> = { createdBySellerId: new Types.ObjectId(ctx.sellerId) };
+  async listProducts(ctx: SellerRequestContext, params: { status?: string; search?: string; categoryId?: string; page: number; limit: number }) {
+    const { productModel, categoryModel, variantModel, listingModel, inventoryModel, revisionModel } = this.requireModels();
+    const sellerId = new Types.ObjectId(ctx.sellerId);
+    const filter: Record<string, unknown> = { createdBySellerId: sellerId };
     if (params.status) filter.approvalStatus = params.status;
+    if (params.categoryId && Types.ObjectId.isValid(params.categoryId)) {
+      filter.categoryId = new Types.ObjectId(params.categoryId);
+    }
     if (params.search?.trim()) filter.name = { $regex: escapeRegex(params.search), $options: 'i' };
 
     const safePage = Math.max(1, params.page);
     const safeLimit = Math.min(Math.max(1, params.limit), 100);
-    const [items, total] = await Promise.all([
-      productModel.find(filter).sort({ updatedAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+    const [products, total] = await Promise.all([
+      productModel.find(filter).sort({ updatedAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean(),
       productModel.countDocuments(filter),
     ]);
+
+    const productIds = products.map((p) => p._id);
+    const catIds = Array.from(new Set(products.map((p) => p.categoryId?.toString()).filter(Boolean))).map((id) => new Types.ObjectId(id));
+    const [cats, variants, listings, pendingRevisions] = await Promise.all([
+      catIds.length ? categoryModel.find({ _id: { $in: catIds } }).select('name').lean() : Promise.resolve([]),
+      productIds.length ? variantModel.find({ productId: { $in: productIds } }).select('productId').lean() : Promise.resolve([]),
+      productIds.length ? listingModel.find({ sellerId, productId: { $in: productIds } }).lean() : Promise.resolve([]),
+      productIds.length && revisionModel
+        ? revisionModel.find({ productId: { $in: productIds }, status: 'PENDING_APPROVAL' }).select('productId').lean()
+        : Promise.resolve([]),
+    ]);
+    const listingIds = listings.map((l) => l._id);
+    const inventories = listingIds.length
+      ? await inventoryModel.find({ sellerId, listingId: { $in: listingIds } }).select('listingId availableQuantity reservedQuantity').lean()
+      : [];
+
+    const catMap = new Map(cats.map((c) => [c._id.toString(), c.name]));
+    const invByListing = new Map(inventories.map((i) => [i.listingId.toString(), i]));
+    const varCountMap = new Map<string, number>();
+    for (const v of variants) varCountMap.set(v.productId.toString(), (varCountMap.get(v.productId.toString()) ?? 0) + 1);
+    const revCountMap = new Map<string, number>();
+    for (const r of pendingRevisions) revCountMap.set(r.productId.toString(), (revCountMap.get(r.productId.toString()) ?? 0) + 1);
+
+    const listingByProduct = new Map<string, typeof listings>();
+    for (const l of listings) {
+      const k = l.productId.toString();
+      const arr = listingByProduct.get(k) ?? [];
+      arr.push(l);
+      listingByProduct.set(k, arr);
+    }
+
+    const items = products.map((p) => {
+      const pid = p._id.toString();
+      const pListings = listingByProduct.get(pid) ?? [];
+      const prices = pListings.map((l) => l.sellingPricePaise);
+      const totalStock = pListings.reduce((sum, l) => sum + (invByListing.get(l._id.toString())?.availableQuantity ?? 0), 0);
+      return {
+        id: pid,
+        name: p.name,
+        slug: p.slug,
+        description: p.description,
+        shortDescription: p.shortDescription ?? '',
+        categoryId: p.categoryId?.toString() ?? '',
+        categoryName: catMap.get(p.categoryId?.toString() ?? '') ?? 'Uncategorised',
+        brandId: p.brandId?.toString() ?? null,
+        imageAssetIds: (p.imageAssetIds ?? []).map((id) => id.toString()),
+        primaryImageId: p.imageAssetIds?.[0]?.toString() ?? null,
+        approvalStatus: p.approvalStatus,
+        rejectionReason: p.rejectionReason ?? null,
+        variantCount: varCountMap.get(pid) ?? 0,
+        listingCount: pListings.length,
+        sellerSku: pListings.length === 1 ? pListings[0]!.sellerSku : null,
+        minPricePaise: prices.length ? Math.min(...prices) : null,
+        maxPricePaise: prices.length ? Math.max(...prices) : null,
+        totalAvailableStock: totalStock,
+        listingStatuses: Array.from(new Set(pListings.map((l) => l.listingStatus))),
+        pendingRevisionCount: revCountMap.get(pid) ?? 0,
+        updatedAt: (p as unknown as { updatedAt?: Date }).updatedAt ?? null,
+      };
+    });
+
     return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
+  }
+
+  async createUnifiedProduct(ctx: SellerRequestContext, dto: CreateUnifiedProductDto) {
+    const { productModel, variantModel, listingModel, inventoryModel, movementModel, notificationModel } = this.requireModels();
+    const sellerId = new Types.ObjectId(ctx.sellerId);
+    const userId = new Types.ObjectId(ctx.userId);
+
+    const validatedImageIds = assertValidProductImageIds(dto.imageAssetIds);
+    const imageIds: Types.ObjectId[] = [];
+    for (const rawId of validatedImageIds) {
+      imageIds.push(await this.assertOwnedReadyFile(rawId, ctx));
+    }
+
+    const hasVariations = Boolean(dto.hasVariations && dto.variants && dto.variants.length > 0);
+    if (!hasVariations && !dto.simpleOffer) {
+      throw new BadRequestException({
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'Provide pricing and stock details for a simple product, or add at least one variation.',
+      });
+    }
+
+    // Validate SKUs and pricing BEFORE creating any database record
+    const seenSkus = new Set<string>();
+    const seenVariantCodes = new Set<string>();
+    const preparedVariants: Array<{
+      variantCode: string;
+      size?: string;
+      colour?: string;
+      weightOrVolume?: string;
+      attributes: Record<string, string | number>;
+      imageAssetIds: Types.ObjectId[];
+      sellerSku: string;
+      sellingPricePaise: number;
+      mrpPaise: number;
+      initialStock: number;
+      safetyStock: number;
+      returnWindowDays: number;
+      isActive: boolean;
+    }> = [];
+
+    if (hasVariations) {
+      for (const v of dto.variants!) {
+        const sku = v.sellerSku.trim().toUpperCase();
+        const code = v.variantCode.trim().toUpperCase();
+        if (!sku) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Every variant must have a Seller SKU.' });
+        if (!code) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Every variant must have a variant code.' });
+        if (seenSkus.has(sku)) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: `Duplicate SKU "${sku}" in request.` });
+        if (seenVariantCodes.has(code)) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: `Duplicate variant combination "${code}".` });
+        seenSkus.add(sku);
+        seenVariantCodes.add(code);
+        assertValidListingPricing(v.sellingPricePaise, v.mrpPaise);
+        const initialStock = Math.max(0, Math.floor(v.initialStock ?? 0));
+        const safetyStock = Math.max(0, Math.floor(v.safetyStock ?? 5));
+        const vImages: Types.ObjectId[] = [];
+        for (const rawVid of assertValidProductImageIds(v.imageAssetIds)) {
+          vImages.push(await this.assertOwnedReadyFile(rawVid, ctx));
+        }
+        preparedVariants.push({
+          variantCode: code,
+          size: v.size?.trim(),
+          colour: v.colour?.trim(),
+          weightOrVolume: v.weightOrVolume?.trim(),
+          attributes: v.attributes ?? {},
+          imageAssetIds: vImages,
+          sellerSku: sku,
+          sellingPricePaise: v.sellingPricePaise,
+          mrpPaise: v.mrpPaise,
+          initialStock,
+          safetyStock,
+          returnWindowDays: v.returnWindowDays ?? 7,
+          isActive: v.isActive ?? true,
+        });
+      }
+    } else if (dto.simpleOffer) {
+      const sku = dto.simpleOffer.sellerSku.trim().toUpperCase();
+      if (!sku) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Seller SKU is required.' });
+      seenSkus.add(sku);
+      assertValidListingPricing(dto.simpleOffer.sellingPricePaise, dto.simpleOffer.mrpPaise);
+    }
+
+    // Check existing SKU collisions for this seller before creating anything
+    const existingSku = await listingModel.findOne({ sellerId, sellerSku: { $in: Array.from(seenSkus) } }).select('sellerSku').lean();
+    if (existingSku) {
+      throw new ConflictException({
+        code: ERROR_CODES.CONFLICT,
+        message: `Seller SKU "${existingSku.sellerSku}" is already used by another listing in your store.`,
+      });
+    }
+
+    if (dto.submitForApproval) {
+      assertProductSubmittable('DRAFT', ctx.sellerVerificationStatus);
+    }
+
+    // Create records with compensating rollback if any downstream insert fails
+    let createdProductId: Types.ObjectId | null = null;
+    const createdVariantIds: Types.ObjectId[] = [];
+    const createdListingIds: Types.ObjectId[] = [];
+    const createdInventoryIds: Types.ObjectId[] = [];
+
+    try {
+      const baseSlug = slugifyProductName(dto.name) || 'product';
+      const slug = `${baseSlug}-${Date.now().toString(36)}`;
+      const product = await productModel.create({
+        name: dto.name.trim(),
+        slug,
+        description: dto.description.trim(),
+        shortDescription: dto.shortDescription?.trim(),
+        categoryId: new Types.ObjectId(dto.categoryId),
+        brandId: dto.brandId ? new Types.ObjectId(dto.brandId) : undefined,
+        attributes: dto.attributes ?? {},
+        imageAssetIds: imageIds,
+        createdBySellerId: sellerId,
+        approvalStatus: dto.submitForApproval ? 'PENDING_APPROVAL' : 'DRAFT',
+        seoTitle: dto.seoTitle?.trim(),
+        seoDescription: dto.seoDescription?.trim(),
+      });
+      createdProductId = product._id;
+
+      if (hasVariations) {
+        for (const pv of preparedVariants) {
+          const variant = await variantModel.create({
+            productId: product._id,
+            variantCode: pv.variantCode,
+            size: pv.size,
+            colour: pv.colour,
+            weightOrVolume: pv.weightOrVolume,
+            attributes: pv.attributes,
+            imageAssetIds: pv.imageAssetIds,
+            isActive: pv.isActive,
+          });
+          createdVariantIds.push(variant._id);
+
+          const listing = await listingModel.create({
+            sellerId,
+            productId: product._id,
+            variantId: variant._id,
+            sellerSku: pv.sellerSku,
+            sellingPricePaise: pv.sellingPricePaise,
+            mrpPaise: pv.mrpPaise,
+            currency: 'INR',
+            listingStatus: 'DRAFT', // Never purchasable until product is APPROVED
+            fulfilmentType: 'SELLER_MANAGED',
+            returnWindowDays: pv.returnWindowDays,
+          });
+          createdListingIds.push(listing._id);
+
+          const inv = await inventoryModel.create({
+            sellerId,
+            listingId: listing._id,
+            availableQuantity: pv.initialStock,
+            reservedQuantity: 0,
+            safetyStock: pv.safetyStock,
+            version: 1,
+          });
+          createdInventoryIds.push(inv._id);
+
+          if (pv.initialStock > 0) {
+            await movementModel.create({
+              inventoryId: inv._id,
+              sellerId,
+              listingId: listing._id,
+              movementType: 'STOCK_ADD',
+              quantity: pv.initialStock,
+              previousQuantity: 0,
+              newQuantity: pv.initialStock,
+              reason: 'Initial stock from unified product creation',
+              performedBy: userId,
+            });
+          }
+        }
+      } else if (dto.simpleOffer) {
+        const initialStock = Math.max(0, Math.floor(dto.simpleOffer.initialStock ?? 0));
+        const safetyStock = Math.max(0, Math.floor(dto.simpleOffer.safetyStock ?? 5));
+        const listing = await listingModel.create({
+          sellerId,
+          productId: product._id,
+          variantId: null,
+          sellerSku: dto.simpleOffer.sellerSku.trim().toUpperCase(),
+          sellingPricePaise: dto.simpleOffer.sellingPricePaise,
+          mrpPaise: dto.simpleOffer.mrpPaise,
+          currency: 'INR',
+          listingStatus: 'DRAFT',
+          fulfilmentType: 'SELLER_MANAGED',
+          returnWindowDays: dto.simpleOffer.returnWindowDays ?? 7,
+        });
+        createdListingIds.push(listing._id);
+
+        const inv = await inventoryModel.create({
+          sellerId,
+          listingId: listing._id,
+          availableQuantity: initialStock,
+          reservedQuantity: 0,
+          safetyStock,
+          version: 1,
+        });
+        createdInventoryIds.push(inv._id);
+
+        if (initialStock > 0) {
+          await movementModel.create({
+            inventoryId: inv._id,
+            sellerId,
+            listingId: listing._id,
+            movementType: 'STOCK_ADD',
+            quantity: initialStock,
+            previousQuantity: 0,
+            newQuantity: initialStock,
+            reason: 'Initial stock from unified product creation',
+            performedBy: userId,
+          });
+        }
+      }
+
+      if (dto.submitForApproval) {
+        await notificationModel.create({
+          recipientUserId: userId,
+          sellerId,
+          notificationType: 'PRODUCT_SUBMITTED',
+          title: 'Product Submitted',
+          message: `"${product.name}" has been submitted for admin approval.`,
+          resourceType: 'products',
+          resourceId: product._id,
+        });
+      }
+
+      return {
+        id: product._id.toString(),
+        product,
+        variantCount: createdVariantIds.length,
+        listingCount: createdListingIds.length,
+      };
+    } catch (err) {
+      // Compensating cleanup on failure to prevent orphaned partial records
+      if (createdInventoryIds.length) {
+        await movementModel.deleteMany({ inventoryId: { $in: createdInventoryIds } }).catch(() => undefined);
+        await inventoryModel.deleteMany({ _id: { $in: createdInventoryIds } }).catch(() => undefined);
+      }
+      if (createdListingIds.length) await listingModel.deleteMany({ _id: { $in: createdListingIds } }).catch(() => undefined);
+      if (createdVariantIds.length) await variantModel.deleteMany({ _id: { $in: createdVariantIds } }).catch(() => undefined);
+      if (createdProductId) await productModel.deleteOne({ _id: createdProductId }).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  async getProductWorkspace(ctx: SellerRequestContext, productId: Types.ObjectId) {
+    const { variantModel, listingModel, inventoryModel, revisionModel } = this.requireModels();
+    const sellerId = new Types.ObjectId(ctx.sellerId);
+    const product = await this.getProduct(ctx, productId);
+    const [variants, listings, revisions] = await Promise.all([
+      variantModel.find({ productId }).sort({ createdAt: 1 }).lean(),
+      listingModel.find({ productId, sellerId }).sort({ createdAt: 1 }).lean(),
+      revisionModel ? revisionModel.find({ productId, requestedBySellerId: sellerId }).sort({ createdAt: -1 }).lean() : Promise.resolve([]),
+    ]);
+    const listingIds = listings.map((l) => l._id);
+    const inventories = listingIds.length
+      ? await inventoryModel.find({ sellerId, listingId: { $in: listingIds } }).lean()
+      : [];
+    return { product, variants, listings, inventory: inventories, revisions };
+  }
+
+  async createProductRevision(ctx: SellerRequestContext, productId: Types.ObjectId, dto: CreateProductRevisionDto) {
+    const { revisionModel } = this.requireModels();
+    if (!revisionModel) {
+      throw new ServiceUnavailableException({
+        code: ERROR_CODES.DATABASE_UNAVAILABLE,
+        message: 'Product revision storage is unavailable.',
+      });
+    }
+    const product = await this.getProduct(ctx, productId);
+    if (product.approvalStatus !== 'APPROVED') {
+      throw new BadRequestException({
+        code: ERROR_CODES.INVALID_STATE_TRANSITION,
+        message: 'Revisions can only be requested for APPROVED products. Edit drafts or rejected products directly.',
+      });
+    }
+    const existingPending = await revisionModel.findOne({ productId: product._id, status: 'PENDING_APPROVAL' });
+    if (existingPending) {
+      throw new ConflictException({
+        code: ERROR_CODES.CONFLICT,
+        message: 'A revision request is already pending administrator review for this product.',
+      });
+    }
+
+    const baseSnapshot: ProductRevisionSnapshot = {
+      name: product.name,
+      shortDescription: product.shortDescription,
+      description: product.description,
+      categoryId: product.categoryId.toString(),
+      brandId: product.brandId ? product.brandId.toString() : null,
+      attributes: product.attributes ?? {},
+      imageAssetIds: (product.imageAssetIds ?? []).map((id) => id.toString()),
+      seoTitle: product.seoTitle,
+      seoDescription: product.seoDescription,
+    };
+
+    const proposedChanges: ProductRevisionSnapshot = {};
+    if (dto.name !== undefined) proposedChanges.name = dto.name.trim();
+    if (dto.shortDescription !== undefined) proposedChanges.shortDescription = dto.shortDescription.trim();
+    if (dto.description !== undefined) proposedChanges.description = dto.description.trim();
+    if (dto.categoryId !== undefined) proposedChanges.categoryId = dto.categoryId;
+    if (dto.brandId !== undefined) proposedChanges.brandId = dto.brandId || null;
+    if (dto.attributes !== undefined) proposedChanges.attributes = dto.attributes;
+    if (dto.seoTitle !== undefined) proposedChanges.seoTitle = dto.seoTitle.trim();
+    if (dto.seoDescription !== undefined) proposedChanges.seoDescription = dto.seoDescription.trim();
+    if (dto.imageAssetIds !== undefined) {
+      const validatedIds = assertValidProductImageIds(dto.imageAssetIds);
+      const checked: string[] = [];
+      for (const rawId of validatedIds) {
+        checked.push((await this.assertOwnedReadyFile(rawId, ctx)).toString());
+      }
+      proposedChanges.imageAssetIds = checked;
+    }
+
+    if (Object.keys(proposedChanges).length === 0) {
+      throw new BadRequestException({
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'No proposed changes were provided.',
+      });
+    }
+
+    return revisionModel.create({
+      productId: product._id,
+      requestedBySellerId: new Types.ObjectId(ctx.sellerId),
+      status: 'PENDING_APPROVAL',
+      baseSnapshot,
+      proposedChanges,
+      reason: dto.reason?.trim(),
+    });
   }
 
   async createProduct(ctx: SellerRequestContext, dto: CreateProductDto) {
@@ -440,14 +883,55 @@ export class SellerPortalService {
   }
 
   async listListings(ctx: SellerRequestContext, page = 1, limit = 20) {
-    const { listingModel } = this.requireModels();
+    const { listingModel, productModel, variantModel, inventoryModel } = this.requireModels();
     const sellerId = new Types.ObjectId(ctx.sellerId);
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(Math.max(1, limit), 100);
-    const [items, total] = await Promise.all([
-      listingModel.find({ sellerId }).sort({ updatedAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+    const [listings, total] = await Promise.all([
+      listingModel.find({ sellerId }).sort({ updatedAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean(),
       listingModel.countDocuments({ sellerId }),
     ]);
+    const productIds = Array.from(new Set(listings.map((l) => l.productId.toString()))).map((id) => new Types.ObjectId(id));
+    const variantIds = Array.from(new Set(listings.map((l) => l.variantId?.toString()).filter(Boolean) as string[])).map((id) => new Types.ObjectId(id));
+    const listingIds = listings.map((l) => l._id);
+
+    const [products, variants, inventories] = await Promise.all([
+      productIds.length ? productModel.find({ _id: { $in: productIds } }).select('name slug approvalStatus imageAssetIds').lean() : Promise.resolve([]),
+      variantIds.length ? variantModel.find({ _id: { $in: variantIds } }).select('variantCode colour size weightOrVolume').lean() : Promise.resolve([]),
+      listingIds.length ? inventoryModel.find({ sellerId, listingId: { $in: listingIds } }).select('listingId availableQuantity reservedQuantity safetyStock').lean() : Promise.resolve([]),
+    ]);
+    const pMap = new Map(products.map((p) => [p._id.toString(), p]));
+    const vMap = new Map(variants.map((v) => [v._id.toString(), v]));
+    const iMap = new Map(inventories.map((i) => [i.listingId.toString(), i]));
+
+    const items = listings.map((l) => {
+      const prod = pMap.get(l.productId.toString());
+      const v = l.variantId ? vMap.get(l.variantId.toString()) : null;
+      const inv = iMap.get(l._id.toString());
+      const variantLabel = v
+        ? [v.colour, v.size, v.weightOrVolume].filter(Boolean).join(' / ') || v.variantCode
+        : null;
+      return {
+        id: l._id.toString(),
+        productId: l.productId.toString(),
+        productName: prod?.name ?? 'Unknown product',
+        productSlug: prod?.slug ?? '',
+        primaryImageId: prod?.imageAssetIds?.[0]?.toString() ?? null,
+        productApprovalStatus: prod?.approvalStatus ?? 'DRAFT',
+        variantId: l.variantId?.toString() ?? null,
+        variantLabel,
+        sellerSku: l.sellerSku,
+        sellingPricePaise: l.sellingPricePaise,
+        mrpPaise: l.mrpPaise,
+        listingStatus: l.listingStatus,
+        returnWindowDays: l.returnWindowDays,
+        inventoryId: inv?._id.toString() ?? null,
+        availableQuantity: inv?.availableQuantity ?? 0,
+        reservedQuantity: inv?.reservedQuantity ?? 0,
+        safetyStock: inv?.safetyStock ?? 5,
+      };
+    });
+
     return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
   }
 
@@ -552,8 +1036,9 @@ export class SellerPortalService {
   }
 
   async listInventory(ctx: SellerRequestContext, params: { status?: string; page: number; limit: number }) {
-    const { inventoryModel } = this.requireModels();
-    const filter: Record<string, unknown> = { sellerId: new Types.ObjectId(ctx.sellerId) };
+    const { inventoryModel, listingModel, productModel, variantModel } = this.requireModels();
+    const sellerId = new Types.ObjectId(ctx.sellerId);
+    const filter: Record<string, unknown> = { sellerId };
     if (params.status === 'out-of-stock') filter.availableQuantity = 0;
     if (params.status === 'low-stock') {
       filter.availableQuantity = { $gt: 0 };
@@ -561,10 +1046,43 @@ export class SellerPortalService {
     }
     const safePage = Math.max(1, params.page);
     const safeLimit = Math.min(Math.max(1, params.limit), 100);
-    const [items, total] = await Promise.all([
-      inventoryModel.find(filter).sort({ updatedAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
+    const [inventories, total] = await Promise.all([
+      inventoryModel.find(filter).sort({ updatedAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean(),
       inventoryModel.countDocuments(filter),
     ]);
+    const listingIds = inventories.map((i) => i.listingId);
+    const listings = listingIds.length ? await listingModel.find({ _id: { $in: listingIds } }).select('productId variantId sellerSku listingStatus').lean() : [];
+    const productIds = Array.from(new Set(listings.map((l) => l.productId.toString()))).map((id) => new Types.ObjectId(id));
+    const variantIds = Array.from(new Set(listings.map((l) => l.variantId?.toString()).filter(Boolean) as string[])).map((id) => new Types.ObjectId(id));
+    const [products, variants] = await Promise.all([
+      productIds.length ? productModel.find({ _id: { $in: productIds } }).select('name imageAssetIds').lean() : Promise.resolve([]),
+      variantIds.length ? variantModel.find({ _id: { $in: variantIds } }).select('variantCode colour size weightOrVolume').lean() : Promise.resolve([]),
+    ]);
+    const lMap = new Map(listings.map((l) => [l._id.toString(), l]));
+    const pMap = new Map(products.map((p) => [p._id.toString(), p]));
+    const vMap = new Map(variants.map((v) => [v._id.toString(), v]));
+
+    const items = inventories.map((i) => {
+      const l = lMap.get(i.listingId.toString());
+      const p = l ? pMap.get(l.productId.toString()) : null;
+      const v = l?.variantId ? vMap.get(l.variantId.toString()) : null;
+      return {
+        id: i._id.toString(),
+        listingId: i.listingId.toString(),
+        productId: l?.productId.toString() ?? null,
+        productName: p?.name ?? 'Unknown product',
+        primaryImageId: p?.imageAssetIds?.[0]?.toString() ?? null,
+        sellerSku: l?.sellerSku ?? '—',
+        variantLabel: v ? [v.colour, v.size, v.weightOrVolume].filter(Boolean).join(' / ') || v.variantCode : null,
+        listingStatus: l?.listingStatus ?? 'DRAFT',
+        availableQuantity: i.availableQuantity,
+        reservedQuantity: i.reservedQuantity,
+        onHandQuantity: i.availableQuantity + i.reservedQuantity,
+        safetyStock: i.safetyStock,
+        updatedAt: (i as unknown as { updatedAt?: Date }).updatedAt ?? null,
+      };
+    });
+
     return { items, meta: buildPaginationMeta(safePage, safeLimit, total) };
   }
 

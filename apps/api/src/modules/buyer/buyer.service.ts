@@ -223,7 +223,16 @@ export class BuyerService {
 
     return {
       product: buildPublicProductProjection(product),
-      variants,
+      variants: variants.map((v) => ({
+        id: v._id.toString(),
+        variantCode: v.variantCode,
+        size: v.size ?? null,
+        colour: v.colour ?? null,
+        weightOrVolume: v.weightOrVolume ?? null,
+        attributes: v.attributes ?? {},
+        imageUrls: (v.imageAssetIds ?? []).map((id) => `/api/v1/files/public/${id.toString()}`),
+        isActive: v.isActive,
+      })),
       offers: offers.map(({ sellerVerificationStatus: _sv, sellerAccountStatus: _sa, availableQuantity: _aq, ...pub }) => pub),
       defaultListingId: defaultOffer?.listingId ?? null,
       reviews,

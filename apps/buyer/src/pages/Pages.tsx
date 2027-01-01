@@ -18,6 +18,8 @@ interface ProductItem {
   slug: string;
   brandName?: string;
   primaryImageId?: string;
+  primaryImageUrl?: string | null;
+  imageUrls?: string[];
   lowestPricePaise?: number;
   mrpPaise?: number;
   inStock?: boolean;
@@ -25,8 +27,22 @@ interface ProductItem {
 
 interface HomepageData {
   categories?: CategoryItem[];
+  newArrivals?: ProductItem[];
   featuredProducts?: ProductItem[];
   brands?: Array<{ id: string; name: string; slug: string }>;
+}
+
+function resolveHomeImageUrl(product: ProductItem): string | null {
+  const raw = product.primaryImageUrl ?? product.imageUrls?.[0] ?? null;
+  const apiOrigin = appConfig.apiBaseUrl.replace(/\/api\/v1\/?$/, '');
+  if (raw) {
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return `${apiOrigin}${raw.startsWith('/') ? raw : `/${raw}`}`;
+  }
+  if (product.primaryImageId) {
+    return `${appConfig.apiBaseUrl}/files/public/${product.primaryImageId}`;
+  }
+  return null;
 }
 
 export function HomePage() {
@@ -37,7 +53,7 @@ export function HomePage() {
   });
 
   const categories = data?.data?.categories ?? [];
-  const products = data?.data?.featuredProducts ?? [];
+  const products = data?.data?.newArrivals ?? data?.data?.featuredProducts ?? [];
 
   return (
     <div className="space-y-6 pb-8">
@@ -121,13 +137,15 @@ export function HomePage() {
           </Card>
         ) : products.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {products.slice(0, 8).map((product) => (
+            {products.slice(0, 8).map((product) => {
+              const imgUrl = resolveHomeImageUrl(product);
+              return (
               <Link key={product.id} to={`/product/${product.slug}`}>
                 <Card className="flex h-full flex-col overflow-hidden p-0 transition-shadow hover:shadow-md">
                   <div className="flex aspect-square items-center justify-center bg-slate-100">
-                    {product.primaryImageId ? (
+                    {imgUrl ? (
                       <img
-                        src={`${appConfig.apiBaseUrl}/files/public/${product.primaryImageId}`}
+                        src={imgUrl}
                         alt={product.name}
                         className="h-full w-full object-cover"
                         loading="lazy"
@@ -153,7 +171,8 @@ export function HomePage() {
                   </div>
                 </Card>
               </Link>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <EmptyState

@@ -355,3 +355,160 @@ export class UpdateStaffRoleDto {
   @IsEnum(['SELLER_MANAGER', 'SELLER_STAFF'])
   sellerRole: 'SELLER_MANAGER' | 'SELLER_STAFF';
 }
+
+export class CreateUnifiedProductDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(5000)
+  description: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  shortDescription?: string;
+
+  @ApiProperty()
+  @IsMongoId()
+  categoryId: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  brandId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  attributes?: Record<string, string | number | boolean>;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5, { message: 'A product can contain a maximum of 5 images.' })
+  @IsMongoId({ each: true })
+  imageAssetIds?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  seoTitle?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(320)
+  seoDescription?: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  hasVariations?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  submitForApproval?: boolean;
+
+  @ApiPropertyOptional({ description: 'Simple product offer when hasVariations is false' })
+  @IsOptional()
+  @IsObject()
+  simpleOffer?: {
+    sellerSku: string;
+    sellingPricePaise: number;
+    mrpPaise: number;
+    initialStock?: number;
+    safetyStock?: number;
+    returnWindowDays?: number;
+  };
+
+  @ApiPropertyOptional({ description: 'Variant offers when hasVariations is true' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50, { message: 'A product can have at most 50 variants.' })
+  variants?: Array<{
+    variantCode: string;
+    size?: string;
+    colour?: string;
+    weightOrVolume?: string;
+    attributes?: Record<string, string | number>;
+    imageAssetIds?: string[];
+    sellerSku: string;
+    sellingPricePaise: number;
+    mrpPaise: number;
+    initialStock?: number;
+    safetyStock?: number;
+    returnWindowDays?: number;
+    isActive?: boolean;
+  }>;
+}
+
+export class CreateProductRevisionDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(5000)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  shortDescription?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  categoryId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  brandId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  attributes?: Record<string, string | number | boolean>;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5, { message: 'A product can contain a maximum of 5 images.' })
+  @IsMongoId({ each: true })
+  imageAssetIds?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  seoTitle?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(320)
+  seoDescription?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}

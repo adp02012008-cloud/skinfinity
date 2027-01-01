@@ -264,6 +264,33 @@ interface AdminProductDetailsPayload {
     height: number | null;
     status: string;
   }>;
+  variants?: Array<{
+    id: string;
+    variantCode: string;
+    size: string | null;
+    colour: string | null;
+    weightOrVolume: string | null;
+    isActive: boolean;
+  }>;
+  listings?: Array<{
+    id: string;
+    sellerSku: string;
+    variantId: string | null;
+    sellingPricePaise: number;
+    mrpPaise: number;
+    listingStatus: string;
+    availableQuantity: number;
+    reservedQuantity: number;
+  }>;
+  revisions?: Array<{
+    _id: string;
+    status: string;
+    reason?: string;
+    baseSnapshot: Record<string, unknown>;
+    proposedChanges: Record<string, unknown>;
+    rejectionReason?: string;
+    createdAt?: string;
+  }>;
 }
 
 export function AdminProductDetailPage() {
@@ -338,6 +365,19 @@ export function AdminProductDetailPage() {
     },
   });
 
+  const reviewRevision = useMutation({
+    mutationFn: ({ revisionId, op, body }: { revisionId: string; op: 'approve' | 'reject'; body: Record<string, unknown> }) =>
+      apiClient.post(`/admin/revisions/${revisionId}/${op}`, body, accessToken ?? undefined),
+    onSuccess: (_res, vars) => {
+      setActionError(null);
+      setActionSuccess(`Revision ${vars.op} completed.`);
+      setReason('');
+      void qc.invalidateQueries({ queryKey: ['admin', 'product-detail', id] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'products'] });
+    },
+    onError: (err) => setActionError(err instanceof Error ? err.message : 'Revision action failed.'),
+  });
+
   if (isLoading) return <Skeleton className="h-96 w-full" />;
   if (isError || !detail) {
     return (
@@ -353,7 +393,7 @@ export function AdminProductDetailPage() {
     );
   }
 
-  const { product, category, brand, seller, images } = detail;
+  const { product, category, brand, seller, images, variants = [], listings = [], revisions = [] } = detail;
 
   return (
     <div className="space-y-6">
@@ -541,6 +581,87 @@ export function AdminProductDetailPage() {
           </div>
         )}
       </Card>
+
+      {variants.length > 0 ? (
+        <Card className="space-y-3">
+          <h2 className="text-base font-semibold text-slate-900">Variants ({variants.length})</h2>
+          <div className="flex flex-wrap gap-2">
+            {variants.map((v) => (
+              <Badge key={v.id} tone={v.isActive ? 'info' : 'warning'}>
+                {[v.colour, v.size, v.weightOrVolume].filter(Boolean).join(' / ') || v.variantCode} ({v.variantCode})
+              </Badge>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      {listings.length > 0 ? (
+        <Card className="overflow-x-auto p-0">
+          <div className="border-b border-slate-200 px-4 py-3">
+            <h2 className="text-base font-semibold text-slate-900">Prepared &amp; Active Seller Listings ({listings.length})</h2>
+          </div>
+          <table className="w-full min-w-[540px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr><th className="px-4 py-2">SKU</th><th className="px-4 py-2">Price / MRP</th><th className="px-4 py-2">Stock</th><th className="px-4 py-2">Status</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {listings.map((l) => (
+                <tr key={l.id}>
+                  <td className="px-4 py-2 font-mono text-xs">{l.sellerSku}</td>
+                  <td className="px-4 py-2">{formatPaiseToInr(l.sellingPricePaise)} <span className="text-xs text-slate-500 line-through">{formatPaiseToInr(l.mrpPaise)}</span></td>
+                  <td className="px-4 py-2 text-xs">{l.availableQuantity} avail ({l.reservedQuantity} rsv)</td>
+                  <td className="px-4 py-2"><Badge tone={l.listingStatus === 'ACTIVE' ? 'success' : 'warning'}>{l.listingStatus}</Badge></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      ) : null}
+
+      {revisions.length > 0 ? (
+        <Card className="space-y-4">
+          <h2 className="text-base font-semibold text-slate-900">Revision History ({revisions.length})</h2>
+          {revisions.map((rev) => (
+            <div key={rev._id} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge tone={productTone(rev.status)}>{rev.status}</Badge>
+                {rev.reason ? <span className="text-xs text-slate-600">Reason: {rev.reason}</span> : null}
+              </div>
+              <div className="grid gap-3 text-xs sm:grid-cols-2">
+                <div className="rounded-lg bg-white p-3">
+                  <p className="font-semibold uppercase text-slate-500">Current Approved</p>
+                  <pre className="mt-1 whitespace-pre-wrap font-sans text-slate-700">{JSON.stringify(rev.baseSnapshot, null, 2)}</pre>
+                </div>
+                <div className="rounded-lg bg-white p-3">
+                  <p className="font-semibold uppercase text-indigo-600">Proposed Changes</p>
+                  <pre className="mt-1 whitespace-pre-wrap font-sans text-slate-900">{JSON.stringify(rev.proposedChanges, null, 2)}</pre>
+                </div>
+              </div>
+              {rev.status === 'PENDING_APPROVAL' ? (
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                  <Button size="sm" disabled={reviewRevision.isPending} onClick={() => reviewRevision.mutate({ revisionId: rev._id, op: 'approve', body: {} })}>
+                    Approve Revision
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={reviewRevision.isPending}
+                    onClick={() => {
+                      if (reason.trim().length < 3) {
+                        setActionError('Enter a clear rejection reason in the Moderation Actions box first.');
+                        return;
+                      }
+                      reviewRevision.mutate({ revisionId: rev._id, op: 'reject', body: { reason: reason.trim() } });
+                    }}
+                  >
+                    Reject Revision
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </Card>
+      ) : null}
 
       {enlargedImageId && previewUrls[enlargedImageId] ? (
         <div

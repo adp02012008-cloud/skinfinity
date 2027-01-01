@@ -7,6 +7,8 @@ import {
   AdjustInventoryDto,
   CreateListingDto,
   CreateProductDto,
+  CreateProductRevisionDto,
+  CreateUnifiedProductDto,
   CreateVariantDto,
   LinkSellerDocumentDto,
   UpdateInventorySettingsDto,
@@ -92,12 +94,14 @@ export class SellerPortalController {
     @CurrentUser() ctx: SellerRequestContext,
     @Query('status') status?: string,
     @Query('search') search?: string,
+    @Query('categoryId') categoryId?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
     const res = await this.service.listProducts(ctx, {
       status,
       search,
+      categoryId,
       page: Number(page) || 1,
       limit: Number(limit) || 20,
     });
@@ -105,9 +109,31 @@ export class SellerPortalController {
   }
 
   @UseGuards(SellerContextGuard)
+  @Post('seller/products/unified')
+  async createUnifiedProduct(@CurrentUser() ctx: SellerRequestContext, @Body() dto: CreateUnifiedProductDto) {
+    return { success: true, data: await this.service.createUnifiedProduct(ctx, dto) };
+  }
+
+  @UseGuards(SellerContextGuard)
   @Post('seller/products')
   async createProduct(@CurrentUser() ctx: SellerRequestContext, @Body() dto: CreateProductDto) {
     return { success: true, data: await this.service.createProduct(ctx, dto) };
+  }
+
+  @UseGuards(SellerContextGuard)
+  @Get('seller/products/:id/workspace')
+  async getProductWorkspace(@CurrentUser() ctx: SellerRequestContext, @Param('id', ParseObjectIdPipe) id: Types.ObjectId) {
+    return { success: true, data: await this.service.getProductWorkspace(ctx, id) };
+  }
+
+  @UseGuards(SellerContextGuard)
+  @Post('seller/products/:id/revisions')
+  async createProductRevision(
+    @CurrentUser() ctx: SellerRequestContext,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Body() dto: CreateProductRevisionDto,
+  ) {
+    return { success: true, data: await this.service.createProductRevision(ctx, id, dto) };
   }
 
   @UseGuards(SellerContextGuard)

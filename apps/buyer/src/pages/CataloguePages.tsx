@@ -102,18 +102,28 @@ function ProductGrid({ items }: { items: ProductSummary[] }) {
 }
 
 export function ProductsPage({ title = 'All Products', description = 'Browse approved products from sellers on Sk infinity.' }: { title?: string; description?: string }) {
-  const { slug } = useParams();
+  const { slug, sellerSlug } = useParams();
   const [sort, setSort] = useState('newest');
-  const queryKey = ['buyer', 'products', slug ?? 'all', sort];
+  const queryKey = ['buyer', 'products', title, slug ?? sellerSlug ?? 'all', sort];
   const { data, isLoading, isError } = useQuery({
     queryKey,
     queryFn: () => {
+      if (sellerSlug) {
+        return apiClient.get<{ success: boolean; data: { products?: ProductSummary[] } | ProductSummary[] }>(
+          `/sellers/${encodeURIComponent(sellerSlug)}`,
+        );
+      }
       const qs = new URLSearchParams({ sort, limit: '24' });
+      if (slug && title === 'Category') qs.set('category', slug);
+      if (slug && title === 'Brand') qs.set('brand', slug);
       return apiClient.get<{ success: boolean; data: ProductSummary[] }>(`/products?${qs.toString()}`);
     },
   });
 
-  const items = data?.data ?? [];
+  const rawData = data?.data;
+  const items: ProductSummary[] = Array.isArray(rawData)
+    ? rawData
+    : (rawData?.products ?? []);
 
   return (
     <div className="space-y-6">
@@ -348,6 +358,17 @@ export function CatalogueSectionPage({
   );
 }
 
+interface ProductVariantOption {
+  id: string;
+  variantCode: string;
+  size?: string | null;
+  colour?: string | null;
+  weightOrVolume?: string | null;
+  attributes?: Record<string, string | number>;
+  imageUrls?: string[];
+  isActive?: boolean;
+}
+
 interface ProductDetailResponse {
   product: {
     id: string;
@@ -358,12 +379,15 @@ interface ProductDetailResponse {
     primaryImageUrl?: string | null;
     imageUrls?: string[];
   };
+  variants?: ProductVariantOption[];
   offers?: Array<{
     listingId: string;
+    variantId?: string | null;
     sellerStoreName?: string;
     sellerName?: string;
     sellingPricePaise: number;
     mrpPaise: number;
+    discountPercent?: number;
     inStock?: boolean;
     availableQuantity?: number;
   }>;
@@ -376,6 +400,7 @@ export function ProductDetailPage() {
   const [pinCode, setPinCode] = useState('');
   const [pinStatus, setPinStatus] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedListingId, setSelectedListingId] = useState<string>('');
   const [activeImageIdx, setActiveImageIdx] = useState(0);
 
@@ -387,14 +412,24 @@ export function ProductDetailPage() {
 
   const payload = data?.data;
   const product = payload?.product;
-  const offers = payload?.offers ?? [];
+  const variants = (payload?.variants ?? []).filter((v) => v.isActive !== false);
+  const allOffers = payload?.offers ?? [];
+  const activeVariant =
+    variants.find((v) => v.id === selectedVariantId) ??
+    (variants.length > 0 ? variants[0] : undefined);
+  const offers = activeVariant
+    ? allOffers.filter((o) => o.variantId === activeVariant.id)
+    : allOffers;
   const activeOffer =
     offers.find((o) => o.listingId === selectedListingId) ??
     offers.find((o) => o.listingId === payload?.defaultListingId) ??
     offers[0];
-  const galleryUrls = (product?.imageUrls ?? []).map(resolveAssetUrl);
+  const variantGallery = (activeVariant?.imageUrls ?? []).map(resolveAssetUrl);
+  const baseGallery = (product?.imageUrls ?? []).map(resolveAssetUrl);
+  const galleryUrls = variantGallery.length > 0 ? variantGallery : baseGallery;
   const activeImageUrl =
     galleryUrls[activeImageIdx] ??
+    galleryUrls[0] ??
     (product?.primaryImageUrl ? resolveAssetUrl(product.primaryImageUrl) : null);
 
   const checkPin = async (e: React.FormEvent) => {
@@ -501,6 +536,53 @@ export function ProductDetailPage() {
         <div className="space-y-4">
           <h1 className="text-2xl font-bold text-slate-900">{product.name}</h1>
           {product.description ? <p className="text-sm text-slate-600">{product.description}</p> : null}
+
+          {variants.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Select Variant</p>
+              <div className="flex flex-wrap gap-2">
+                {variants.map((v) => {
+                  const vLabel = [v.colour, v.size, v.weightOrVolume].filter(Boolean).join(' / ') || v.variantCode;
+                  const vHasOffer = allOffers.some((o) => o.variantId === v.id && o.inStock !== false);
+                  const isSelected = activeVariant?.id === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedVariantId(v.id);
+                        setSelectedListingId('');
+                        setActiveImageIdx(0);
+                      }}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                        isSelected
+                          ? 'border-indigo-600 bg-indigo-50 text-indigo-800'
+                          : vHasOffer
+                            ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                            : 'border-slate-200 bg-slate-50 text-slate-400'
+                      }`}
+                    >
+                      {vLabel}{!vHasOffer ? ' (OOS)' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {activeOffer ? (
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-2xl font-bold text-slate-900">{formatPaiseToInr(activeOffer.sellingPricePaise)}</span>
+              {activeOffer.mrpPaise > activeOffer.sellingPricePaise ? (
+                <>
+                  <span className="text-sm text-slate-500 line-through">{formatPaiseToInr(activeOffer.mrpPaise)}</span>
+                  <Badge tone="success">
+                    {Math.round(((activeOffer.mrpPaise - activeOffer.sellingPricePaise) / activeOffer.mrpPaise) * 100)}% off
+                  </Badge>
+                </>
+              ) : null}
+            </div>
+          ) : null}
 
           {offers.length > 0 ? (
             <div className="space-y-2">

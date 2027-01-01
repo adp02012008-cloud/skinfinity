@@ -59,7 +59,11 @@ export function SellerDocumentsPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['seller', 'documents'],
     enabled: Boolean(accessToken),
-    queryFn: () => apiClient.get<{ success: boolean; data: Array<{ id: string; documentType: string; originalFilename?: string; status?: string }> }>('/seller/documents', accessToken ?? undefined),
+    queryFn: () =>
+      apiClient.get<{
+        success: boolean;
+        data: Array<{ id?: string; _id?: string; documentType: string; originalFilename?: string; verificationStatus?: string; rejectionReason?: string }>;
+      }>('/seller/documents', accessToken ?? undefined),
   });
   const docs = data?.data ?? [];
 
@@ -73,15 +77,19 @@ export function SellerDocumentsPage() {
         <EmptyState title="No documents uploaded yet" description="You can upload a fictional sample document during onboarding." />
       ) : (
         <div className="space-y-2">
-          {docs.map((d) => (
-            <Card key={d.id} className="flex items-center justify-between text-sm">
-              <div>
-                <p className="font-semibold text-slate-900">{d.documentType}</p>
-                <p className="text-xs text-slate-500">{d.originalFilename}</p>
-              </div>
-              <Badge tone="info">{d.status ?? 'SUBMITTED'}</Badge>
-            </Card>
-          ))}
+          {docs.map((d) => {
+            const st = d.verificationStatus ?? 'PENDING';
+            return (
+              <Card key={d.id ?? d._id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div>
+                  <p className="font-semibold text-slate-900">{d.documentType}</p>
+                  <p className="text-xs text-slate-500">{d.originalFilename}</p>
+                  {d.rejectionReason ? <p className="mt-0.5 text-xs text-rose-700">Reason: {d.rejectionReason}</p> : null}
+                </div>
+                <Badge tone={st === 'APPROVED' ? 'success' : st === 'REJECTED' ? 'danger' : 'warning'}>{st}</Badge>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>
@@ -118,6 +126,11 @@ export function SellerDeliverySettingsPage() {
     onError: () => setMsg('Enter valid 6-digit Indian PIN codes.'),
   });
 
+  const delRule = useMutation({
+    mutationFn: (id: string) => apiClient.delete(`/seller/serviceability/${id}`, accessToken ?? undefined),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['seller', 'serviceability'] }),
+  });
+
   const rules = data?.data ?? [];
 
   return (
@@ -138,7 +151,10 @@ export function SellerDeliverySettingsPage() {
           {rules.map((r) => (
             <Card key={r.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="font-mono text-xs text-slate-700">{r.pinCodes.join(', ')}</span>
-              <span className="font-semibold">{formatPaiseToInr(r.shippingChargePaise)} · {r.estimatedMinDays}–{r.estimatedMaxDays} days</span>
+              <div className="flex items-center gap-3">
+                <span className="font-semibold">{formatPaiseToInr(r.shippingChargePaise)} · {r.estimatedMinDays}–{r.estimatedMaxDays} days</span>
+                <Button size="sm" variant="outline" onClick={() => { if (window.confirm('Delete this delivery rule?')) delRule.mutate(r.id); }}>Delete</Button>
+              </div>
             </Card>
           ))}
         </div>

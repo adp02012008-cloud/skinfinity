@@ -609,89 +609,228 @@ export function EditProductPage() {
     );
   }
 
-  return <ProductForm mode="edit" initialProduct={data.data} />;
+  return (
+    <div className="space-y-6">
+      <ProductForm mode="edit" initialProduct={data.data} />
+      {data.data.approvalStatus === 'APPROVED' ? (
+        <RevisionRequestCard product={data.data} />
+      ) : null}
+    </div>
+  );
+}
+
+function RevisionRequestCard({ product }: { product: SellerProductRecord }) {
+  const accessToken = useSellerAuthStore((s) => s.accessToken);
+  const qc = useQueryClient();
+  const pid = productIdOf(product);
+  const [nextName, setNextName] = useState(product.name);
+  const [nextDesc, setNextDesc] = useState(product.description ?? '');
+  const [reason, setReason] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  const submitRev = useMutation({
+    mutationFn: () =>
+      apiClient.post(
+        `/seller/products/${pid}/revisions`,
+        {
+          ...(nextName.trim() !== product.name ? { name: nextName.trim() } : {}),
+          ...(nextDesc.trim() !== (product.description ?? '') ? { description: nextDesc.trim() } : {}),
+          reason: reason.trim() || undefined,
+        },
+        accessToken ?? undefined,
+      ),
+    onSuccess: () => {
+      setErrMsg(null);
+      setMsg('Revision request submitted for administrator review. Live product stays unchanged until approved.');
+      setReason('');
+      void qc.invalidateQueries({ queryKey: ['seller', 'products'] });
+    },
+    onError: (e) => {
+      setMsg(null);
+      setErrMsg(e instanceof Error ? e.message : 'Unable to submit revision request.');
+    },
+  });
+
+  return (
+    <Card className="mx-auto max-w-4xl space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold text-slate-900">Request Catalogue Revision</h2>
+        <p className="text-xs text-slate-600">
+          Updates to approved shared product details require admin approval. The live listing remains active while reviewed.
+        </p>
+      </div>
+      {errMsg ? <ErrorMessage message={errMsg} /> : null}
+      {msg ? <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{msg}</p> : null}
+      <Input label="Proposed Product Name" value={nextName} onChange={(e) => setNextName(e.target.value)} />
+      <div>
+        <label htmlFor="revDesc" className="mb-1 block text-sm font-medium text-slate-700">Proposed Description</label>
+        <textarea id="revDesc" rows={3} value={nextDesc} onChange={(e) => setNextDesc(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      </div>
+      <Input label="Reason for Revision" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Explain what changed and why" />
+      <div className="flex justify-end">
+        <Button disabled={submitRev.isPending} onClick={() => submitRev.mutate()}>
+          {submitRev.isPending ? 'Submitting...' : 'Submit Revision Request'}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+interface EnrichedListing {
+  id: string;
+  productId: string;
+  productName: string;
+  primaryImageId?: string | null;
+  productApprovalStatus: string;
+  variantLabel?: string | null;
+  sellerSku: string;
+  sellingPricePaise: number;
+  mrpPaise: number;
+  listingStatus: string;
+  availableQuantity: number;
+  reservedQuantity: number;
 }
 
 export function SellerListingsPage() {
   const accessToken = useSellerAuthStore((s) => s.accessToken);
   const qc = useQueryClient();
-  const [productId, setProductId] = useState('');
-  const [sellerSku, setSellerSku] = useState('');
-  const [priceInr, setPriceInr] = useState('');
-  const [mrpInr, setMrpInr] = useState('');
-  const [initialStock, setInitialStock] = useState('10');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editPrice, setEditPrice] = useState('');
+  const [editMrp, setEditMrp] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['seller', 'listings'],
     enabled: Boolean(accessToken),
-    queryFn: () => apiClient.get<{ success: boolean; data: Array<{ id: string; sellerSku: string; sellingPricePaise: number; mrpPaise: number; listingStatus: string }> }>('/seller/listings', accessToken ?? undefined),
+    queryFn: () =>
+      apiClient.get<{ success: boolean; data: EnrichedListing[] }>('/seller/listings', accessToken ?? undefined),
   });
 
-  const create = useMutation({
-    mutationFn: () =>
-      apiClient.post(
-        '/seller/listings',
-        {
-          productId: productId.trim(),
-          sellerSku: sellerSku.trim().toUpperCase(),
-          sellingPricePaise: Math.round(Number(priceInr || 0) * 100),
-          mrpPaise: Math.round(Number(mrpInr || 0) * 100),
-          initialStock: Math.max(0, Number(initialStock || 0)),
-        },
-        accessToken ?? undefined,
-      ),
+  const updatePrice = useMutation({
+    mutationFn: ({ id, sellingPricePaise, mrpPaise }: { id: string; sellingPricePaise: number; mrpPaise: number }) =>
+      apiClient.patch(`/seller/listings/${id}`, { sellingPricePaise, mrpPaise }, accessToken ?? undefined),
     onSuccess: () => {
-      setProductId(''); setSellerSku(''); setPriceInr(''); setMrpInr(''); setMsg('Listing created.');
+      setEditingId(null);
+      setErrMsg(null);
+      setMsg('Listing pricing updated.');
       void qc.invalidateQueries({ queryKey: ['seller', 'listings'] });
     },
-    onError: (e) => setMsg(e instanceof Error ? e.message : 'Unable to create listing.'),
+    onError: (e) => setErrMsg(e instanceof Error ? e.message : 'Unable to update price.'),
   });
 
   const toggle = useMutation({
     mutationFn: ({ id, op }: { id: string; op: 'activate' | 'deactivate' }) =>
       apiClient.post(`/seller/listings/${id}/${op}`, {}, accessToken ?? undefined),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['seller', 'listings'] }),
+    onSuccess: () => {
+      setErrMsg(null);
+      void qc.invalidateQueries({ queryKey: ['seller', 'listings'] });
+    },
+    onError: (e) => setErrMsg(e instanceof Error ? e.message : 'Unable to update listing status.'),
   });
 
   const listings = data?.data ?? [];
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">Seller Listings</h1>
-      <Card className="max-w-2xl space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">Create Offer Listing</h2>
-        <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }} className="grid gap-3 sm:grid-cols-2">
-          <Input label="Approved Product ID" value={productId} onChange={(e) => setProductId(e.target.value)} required />
-          <Input label="Seller SKU" value={sellerSku} onChange={(e) => setSellerSku(e.target.value)} required />
-          <Input label="Selling Price (₹)" type="number" min="0" value={priceInr} onChange={(e) => setPriceInr(e.target.value)} required />
-          <Input label="MRP (₹)" type="number" min="0" value={mrpInr} onChange={(e) => setMrpInr(e.target.value)} required />
-          <Input label="Initial Stock" type="number" min="0" value={initialStock} onChange={(e) => setInitialStock(e.target.value)} />
-          {msg ? <p className="text-xs text-emerald-700 sm:col-span-2">{msg}</p> : null}
-          <div><Button type="submit" disabled={create.isPending}>Create Listing</Button></div>
-        </form>
-      </Card>
-      {isLoading ? <Skeleton className="h-32 w-full" /> : listings.length === 0 ? (
-        <EmptyState title="No listings yet" description="Create a listing for an approved product above." />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Seller Listings &amp; Pricing</h1>
+          <p className="text-sm text-slate-600">Manage your offers, SKUs, prices, and activation status without touching raw database IDs.</p>
+        </div>
+        <Link to="/products/new"><Button>Add Product / Sell Existing</Button></Link>
+      </div>
+
+      {errMsg ? <ErrorMessage message={errMsg} /> : null}
+      {msg ? <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{msg}</p> : null}
+
+      {isLoading ? (
+        <Skeleton className="h-32 w-full" />
+      ) : listings.length === 0 ? (
+        <EmptyState
+          title="No listings yet"
+          description="Use Add Product to create a new item or sell an existing approved catalogue product."
+          action={<Link to="/products/new"><Button>Add Product</Button></Link>}
+        />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[560px] text-left text-sm">
+          <table className="w-full min-w-[780px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <tr><th className="px-4 py-3">SKU</th><th className="px-4 py-3">Price</th><th className="px-4 py-3">MRP</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Action</th></tr>
+              <tr>
+                <th className="px-4 py-3">Product / Variant</th>
+                <th className="px-4 py-3">SKU</th>
+                <th className="px-4 py-3">Price / MRP</th>
+                <th className="px-4 py-3">Stock</th>
+                <th className="px-4 py-3">Product</th>
+                <th className="px-4 py-3">Listing</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {listings.map((l) => (
                 <tr key={l.id}>
-                  <td className="px-4 py-3 font-medium">{l.sellerSku}</td>
-                  <td className="px-4 py-3">{formatPaiseToInr(l.sellingPricePaise)}</td>
-                  <td className="px-4 py-3 text-slate-500">{formatPaiseToInr(l.mrpPaise)}</td>
-                  <td className="px-4 py-3"><Badge tone={l.listingStatus === 'ACTIVE' ? 'success' : 'warning'}>{l.listingStatus}</Badge></td>
-                  <td className="px-4 py-3 text-right">
-                    {l.listingStatus === 'ACTIVE' ? (
-                      <Button size="sm" variant="outline" onClick={() => toggle.mutate({ id: l.id, op: 'deactivate' })}>Deactivate</Button>
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-slate-900">{l.productName}</p>
+                    {l.variantLabel ? <p className="text-xs text-slate-500">{l.variantLabel}</p> : null}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-700">{l.sellerSku}</td>
+                  <td className="px-4 py-3">
+                    {editingId === l.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <input type="number" min="0" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} className="w-20 rounded border border-slate-300 px-2 py-1 text-xs" placeholder="Price" />
+                        <input type="number" min="0" value={editMrp} onChange={(e) => setEditMrp(e.target.value)} className="w-20 rounded border border-slate-300 px-2 py-1 text-xs" placeholder="MRP" />
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            updatePrice.mutate({
+                              id: l.id,
+                              sellingPricePaise: Math.round(Number(editPrice) * 100),
+                              mrpPaise: Math.round(Number(editMrp) * 100),
+                            })
+                          }
+                        >
+                          Save
+                        </Button>
+                      </div>
                     ) : (
-                      <Button size="sm" onClick={() => toggle.mutate({ id: l.id, op: 'activate' })}>Activate</Button>
+                      <div>
+                        <span className="font-semibold text-slate-900">{formatPaiseToInr(l.sellingPricePaise)}</span>
+                        <span className="ml-1.5 text-xs text-slate-500 line-through">{formatPaiseToInr(l.mrpPaise)}</span>
+                      </div>
                     )}
+                  </td>
+                  <td className="px-4 py-3 text-xs">
+                    <span className="font-semibold text-slate-900">{l.availableQuantity}</span>
+                    {l.reservedQuantity > 0 ? <span className="ml-1 text-slate-500">({l.reservedQuantity} rsv)</span> : null}
+                  </td>
+                  <td className="px-4 py-3"><Badge tone={statusBadgeTone(l.productApprovalStatus)}>{l.productApprovalStatus}</Badge></td>
+                  <td className="px-4 py-3"><Badge tone={l.listingStatus === 'ACTIVE' ? 'success' : 'warning'}>{l.listingStatus}</Badge></td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingId(l.id);
+                          setEditPrice(String(l.sellingPricePaise / 100));
+                          setEditMrp(String(l.mrpPaise / 100));
+                        }}
+                      >
+                        Price
+                      </Button>
+                      {l.listingStatus === 'ACTIVE' ? (
+                        <Button size="sm" variant="outline" onClick={() => toggle.mutate({ id: l.id, op: 'deactivate' })}>Deactivate</Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          disabled={l.productApprovalStatus !== 'APPROVED'}
+                          onClick={() => toggle.mutate({ id: l.id, op: 'activate' })}
+                        >
+                          Activate
+                        </Button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -703,46 +842,98 @@ export function SellerListingsPage() {
   );
 }
 
+interface EnrichedInventory {
+  id: string;
+  productName: string;
+  variantLabel?: string | null;
+  sellerSku: string;
+  listingStatus: string;
+  availableQuantity: number;
+  reservedQuantity: number;
+  onHandQuantity: number;
+  safetyStock: number;
+}
+
 export function SellerInventoryPage() {
   const accessToken = useSellerAuthStore((s) => s.accessToken);
   const qc = useQueryClient();
+  const [reason, setReason] = useState('Manual stock adjustment');
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
   const { data, isLoading } = useQuery({
     queryKey: ['seller', 'inventory'],
     enabled: Boolean(accessToken),
-    queryFn: () => apiClient.get<{ success: boolean; data: Array<{ id: string; availableQuantity: number; reservedQuantity: number }> }>('/seller/inventory', accessToken ?? undefined),
+    queryFn: () => apiClient.get<{ success: boolean; data: EnrichedInventory[] }>('/seller/inventory', accessToken ?? undefined),
   });
   const adjust = useMutation({
     mutationFn: ({ id, delta }: { id: string; delta: number }) =>
-      apiClient.post(`/seller/inventory/${id}/adjust`, { delta, reason: 'Manual stock adjustment' }, accessToken ?? undefined),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['seller', 'inventory'] }),
+      apiClient.post(`/seller/inventory/${id}/adjust`, { delta, reason: reason.trim() || 'Manual stock adjustment' }, accessToken ?? undefined),
+    onSuccess: () => {
+      setErrMsg(null);
+      void qc.invalidateQueries({ queryKey: ['seller', 'inventory'] });
+    },
+    onError: (e) => setErrMsg(e instanceof Error ? e.message : 'Unable to adjust stock.'),
   });
 
   const items = data?.data ?? [];
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">Inventory Management</h1>
-      {isLoading ? <Skeleton className="h-32 w-full" /> : items.length === 0 ? (
-        <EmptyState title="No inventory records" description="Inventory records are created automatically with your listings." />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Inventory Management</h1>
+          <p className="text-sm text-slate-600">Available stock already excludes reserved units in active orders.</p>
+        </div>
+        <Input label="Adjustment Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      </div>
+
+      {errMsg ? <ErrorMessage message={errMsg} /> : null}
+
+      {isLoading ? (
+        <Skeleton className="h-32 w-full" />
+      ) : items.length === 0 ? (
+        <EmptyState title="No inventory records" description="Inventory records are created automatically when you add a product or listing." />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[520px] text-left text-sm">
+          <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <tr><th className="px-4 py-3">Record</th><th className="px-4 py-3">Available</th><th className="px-4 py-3">Reserved</th><th className="px-4 py-3 text-right">Adjust</th></tr>
+              <tr>
+                <th className="px-4 py-3">Product / Variant</th>
+                <th className="px-4 py-3">SKU</th>
+                <th className="px-4 py-3">On Hand</th>
+                <th className="px-4 py-3">Reserved</th>
+                <th className="px-4 py-3">Available</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Adjust</th>
+              </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {items.map((i) => (
-                <tr key={i.id}>
-                  <td className="px-4 py-3 font-mono text-xs">{i.id}</td>
-                  <td className="px-4 py-3 font-semibold">{i.availableQuantity}</td>
-                  <td className="px-4 py-3">{i.reservedQuantity}</td>
-                  <td className="flex justify-end gap-2 px-4 py-3">
-                    <Button size="sm" variant="outline" onClick={() => adjust.mutate({ id: i.id, delta: 1 })}>+1</Button>
-                    <Button size="sm" variant="outline" onClick={() => adjust.mutate({ id: i.id, delta: 10 })}>+10</Button>
-                    <Button size="sm" variant="outline" disabled={i.availableQuantity < 1} onClick={() => adjust.mutate({ id: i.id, delta: -1 })}>−1</Button>
-                  </td>
-                </tr>
-              ))}
+              {items.map((i) => {
+                const isOos = i.availableQuantity === 0;
+                const isLow = i.availableQuantity > 0 && i.availableQuantity <= i.safetyStock;
+                return (
+                  <tr key={i.id}>
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-900">{i.productName}</p>
+                      {i.variantLabel ? <p className="text-xs text-slate-500">{i.variantLabel}</p> : null}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-700">{i.sellerSku}</td>
+                    <td className="px-4 py-3 text-slate-600">{i.onHandQuantity}</td>
+                    <td className="px-4 py-3 text-slate-600">{i.reservedQuantity}</td>
+                    <td className="px-4 py-3 font-semibold text-slate-900">{i.availableQuantity}</td>
+                    <td className="px-4 py-3">
+                      <Badge tone={isOos ? 'danger' : isLow ? 'warning' : 'success'}>
+                        {isOos ? 'OUT_OF_STOCK' : isLow ? 'LOW_STOCK' : 'IN_STOCK'}
+                      </Badge>
+                    </td>
+                    <td className="flex justify-end gap-1.5 px-4 py-3">
+                      <Button size="sm" variant="outline" onClick={() => adjust.mutate({ id: i.id, delta: 1 })}>+1</Button>
+                      <Button size="sm" variant="outline" onClick={() => adjust.mutate({ id: i.id, delta: 10 })}>+10</Button>
+                      <Button size="sm" variant="outline" disabled={i.availableQuantity < 1} onClick={() => adjust.mutate({ id: i.id, delta: -1 })}>−1</Button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </Card>

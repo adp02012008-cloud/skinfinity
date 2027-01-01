@@ -5,12 +5,10 @@ import { apiClient } from '../lib/api';
 import { useSellerAuthStore } from '../stores/authStore';
 
 interface SellerDashboardData {
-  totalProducts?: number;
-  approvedProducts?: number;
-  activeListings?: number;
-  lowStockCount?: number;
-  pendingOrders?: number;
-  totalOrders?: number;
+  products?: { total: number; draft: number; pendingApproval: number; approved: number; rejected: number };
+  listings?: { active: number; inactive: number };
+  inventory?: { totalAvailableUnits: number; lowStock: number; outOfStock: number };
+  orders?: { total: number; pending: number };
 }
 
 export function DashboardPage() {
@@ -23,12 +21,12 @@ export function DashboardPage() {
     queryFn: () => apiClient.get<{ success: boolean; data: SellerDashboardData }>('/seller/dashboard', accessToken ?? undefined),
   });
 
-  const m = data?.data ?? {};
+  const m = data?.data;
   const cards = [
-    { label: 'Total Products', value: m.totalProducts ?? 0, to: '/products' },
-    { label: 'Active Listings', value: m.activeListings ?? 0, to: '/listings' },
-    { label: 'Low Stock Items', value: m.lowStockCount ?? 0, to: '/inventory' },
-    { label: 'Orders', value: m.totalOrders ?? m.pendingOrders ?? 0, to: '/orders' },
+    { label: 'Total Products', value: m?.products?.total ?? 0, sub: `${m?.products?.pendingApproval ?? 0} pending review`, to: '/products' },
+    { label: 'Active Listings', value: m?.listings?.active ?? 0, sub: `${m?.listings?.inactive ?? 0} inactive`, to: '/listings' },
+    { label: 'Low Stock Items', value: m?.inventory?.lowStock ?? 0, sub: `${m?.inventory?.outOfStock ?? 0} out of stock`, to: '/inventory' },
+    { label: 'Pending Orders', value: m?.orders?.pending ?? 0, sub: `${m?.orders?.total ?? 0} total orders`, to: '/orders' },
   ];
 
   return (
@@ -58,6 +56,7 @@ export function DashboardPage() {
               <Card className="p-5 transition-shadow hover:shadow-md">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{item.label}</p>
                 <p className="mt-2 text-2xl font-bold text-slate-900">{item.value}</p>
+                <p className="mt-1 text-xs text-slate-500">{item.sub}</p>
               </Card>
             </Link>
           ))}

@@ -6,19 +6,44 @@ import { useAdminAuthStore } from '../stores/authStore';
 
 export function AdminStoragePage() {
   const accessToken = useAdminAuthStore((s) => s.accessToken);
-  const { data, isLoading } = useQuery({
+  const qc = useQueryClient();
+  const [cleanupMsg, setCleanupMsg] = useState<string | null>(null);
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['admin', 'storage', 'usage'],
     enabled: Boolean(accessToken),
-    queryFn: () => apiClient.get<{ success: boolean; data: { totalFiles?: number; totalBytes?: number; warningLevel?: string } }>('/admin/storage/usage', accessToken ?? undefined),
+    queryFn: () =>
+      apiClient.get<{
+        success: boolean;
+        data: { fileCount?: number; totalFiles?: number; totalBytes?: number; warningLevel?: string; failedUploads?: number };
+      }>('/admin/storage/usage', accessToken ?? undefined),
+  });
+  const dryRunCleanup = useMutation({
+    mutationFn: () => apiClient.post<{ success: boolean; data: { scanned: number; skippedReferenced: number; candidates: string[] } }>('/admin/storage/cleanup', { olderThanHours: 24, dryRun: true }, accessToken ?? undefined),
+    onSuccess: (res) => {
+      const d = res.data;
+      setCleanupMsg(`Dry run: scanned ${d.scanned}, protected ${d.skippedReferenced} referenced, ${d.candidates.length} orphan candidate(s).`);
+      void qc.invalidateQueries({ queryKey: ['admin', 'storage', 'usage'] });
+    },
+    onError: (e) => setCleanupMsg(e instanceof Error ? e.message : 'Unable to run storage scan.'),
   });
   const usage = data?.data;
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">Storage Management (GridFS)</h1>
-      {isLoading ? <Skeleton className="h-32 w-full" /> : (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold text-slate-900">Storage Management (GridFS)</h1>
+        <Button size="sm" variant="outline" disabled={dryRunCleanup.isPending} onClick={() => dryRunCleanup.mutate()}>
+          Scan Orphan Uploads (Dry Run)
+        </Button>
+      </div>
+      {cleanupMsg ? <p className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800">{cleanupMsg}</p> : null}
+      {isError ? (
+        <Card className="p-4 text-sm text-rose-700">Unable to load storage metrics.</Card>
+      ) : isLoading ? (
+        <Skeleton className="h-32 w-full" />
+      ) : (
         <div className="grid gap-4 sm:grid-cols-3">
-          <Card><p className="text-xs uppercase text-slate-500">Total Files</p><p className="mt-2 text-2xl font-bold">{usage?.totalFiles ?? 0}</p></Card>
+          <Card><p className="text-xs uppercase text-slate-500">Total Files</p><p className="mt-2 text-2xl font-bold">{usage?.fileCount ?? usage?.totalFiles ?? 0}</p></Card>
           <Card><p className="text-xs uppercase text-slate-500">Total Bytes</p><p className="mt-2 text-2xl font-bold">{usage?.totalBytes ?? 0}</p></Card>
           <Card><p className="text-xs uppercase text-slate-500">Status</p><p className="mt-2"><Badge tone="info">{usage?.warningLevel ?? 'OK'}</Badge></p></Card>
         </div>

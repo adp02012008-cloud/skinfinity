@@ -6,7 +6,6 @@ import {
   Get,
   Param,
   Post,
-  Query,
   Res,
   UploadedFile,
   UploadedFiles,
@@ -19,9 +18,9 @@ import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Types } from 'mongoose';
 import { ERROR_CODES } from '../../common/constants/error-codes';
-import { Public, RequirePermissions } from '../../common/decorators/auth-metadata.decorators';
+import { Public } from '../../common/decorators/auth-metadata.decorators';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
-import { CurrentUser, JwtAuthGuard, PermissionsGuard, type AuthContext } from '../auth/guards/auth.guards';
+import { CurrentUser, JwtAuthGuard, type AuthContext } from '../auth/guards/auth.guards';
 import { StorageService } from './services/storage.service';
 
 @ApiTags('Storage')
@@ -137,41 +136,5 @@ export class StorageController {
   async deleteFile(@Param('fileId', ParseObjectIdPipe) fileId: Types.ObjectId, @CurrentUser() user: AuthContext) {
     await this.storageService.deleteFile(fileId, user);
     return { success: true, data: { deleted: true } };
-  }
-
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions('audit.read')
-  @Get('admin/storage/usage')
-  @ApiOperation({ summary: 'Get MongoDB GridFS storage usage report (Admin)' })
-  async getUsage() {
-    const data = await this.storageService.getAdminUsageReport();
-    return { success: true, data };
-  }
-
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions('audit.read')
-  @Get('admin/storage/files')
-  @ApiOperation({ summary: 'List safe file asset metadata (Admin)' })
-  async listFiles(@Query('page') page?: string, @Query('limit') limit?: string) {
-    const data = await this.storageService.listAdminFiles(Number(page) || 1, Number(limit) || 20);
-    return { success: true, data };
-  }
-
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions('settings.manage')
-  @Post('admin/storage/cleanup')
-  @ApiOperation({ summary: 'Safely inspect or clean up unreferenced GridFS uploads (dryRun defaults to true)' })
-  async cleanupOrphans(
-    @Body() body?: { olderThanHours?: number; dryRun?: boolean; limit?: number },
-  ) {
-    const data = await this.storageService.cleanupUnreferencedUploads({
-      olderThanHours: body?.olderThanHours,
-      dryRun: body?.dryRun ?? true,
-      limit: body?.limit,
-    });
-    return { success: true, data };
   }
 }

@@ -11,9 +11,9 @@ function getTestModel(name: string) {
 }
 
 describe('Database schema registry & validation', () => {
-  it('registers all 51 domain collections', () => {
+  it('registers all 52 domain collections', () => {
     expect(ALL_SCHEMA_DEFINITIONS).toHaveLength(Object.keys(COLLECTIONS).length);
-    expect(ALL_SCHEMA_DEFINITIONS).toHaveLength(51);
+    expect(ALL_SCHEMA_DEFINITIONS).toHaveLength(52);
   });
 
   it('excludes passwordHash from normal User queries', () => {

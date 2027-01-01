@@ -200,6 +200,43 @@ export class AdminController {
     return { success: true, data: await this.service.archiveProduct(actor, id, dto.reason) };
   }
 
+  @RequirePermissions('product.approve')
+  @Post('revisions/:revisionId/approve')
+  @HttpCode(HttpStatus.OK)
+  async approveProductRevision(@CurrentUser() actor: AuthContext, @Param('revisionId', ParseObjectIdPipe) revisionId: Types.ObjectId) {
+    return { success: true, data: await this.service.approveProductRevision(actor, revisionId) };
+  }
+
+  @RequirePermissions('product.reject')
+  @Post('revisions/:revisionId/reject')
+  @HttpCode(HttpStatus.OK)
+  async rejectProductRevision(
+    @CurrentUser() actor: AuthContext,
+    @Param('revisionId', ParseObjectIdPipe) revisionId: Types.ObjectId,
+    @Body() dto: ReasonDto,
+  ) {
+    return { success: true, data: await this.service.rejectProductRevision(actor, revisionId, dto.reason) };
+  }
+
+  @RequirePermissions('audit.read')
+  @Get('storage/usage')
+  async getStorageUsage() {
+    return { success: true, data: await this.service.getStorageUsage() };
+  }
+
+  @RequirePermissions('audit.read')
+  @Get('storage/files')
+  async listStorageFiles(@Query('page') page?: string, @Query('limit') limit?: string) {
+    return { success: true, data: await this.service.listStorageFiles(Number(page) || 1, Number(limit) || 20) };
+  }
+
+  @RequirePermissions('settings.manage')
+  @Post('storage/cleanup')
+  @HttpCode(HttpStatus.OK)
+  async cleanupStorageOrphans(@Body() body?: { olderThanHours?: number; dryRun?: boolean; limit?: number }) {
+    return { success: true, data: await this.service.cleanupStorageOrphans({ olderThanHours: body?.olderThanHours, dryRun: body?.dryRun ?? true, limit: body?.limit }) };
+  }
+
   @RequirePermissions('product.read')
   @Get('listings')
   async listListings(@Query('page') page?: string, @Query('limit') limit?: string) {

@@ -6,6 +6,8 @@ import { AuthModule } from '../auth/auth.module';
 import { BrandSchema } from '../catalog/schemas/brand.schema';
 import { CategorySchema } from '../catalog/schemas/category.schema';
 import { ProductSchema } from '../catalog/schemas/product.schema';
+import { ProductRevisionSchema } from '../catalog/schemas/product-revision.schema';
+import { ProductVariantSchema } from '../catalog/schemas/product-variant.schema';
 import { SellerListingSchema } from '../catalog/schemas/seller-listing.schema';
 import { CommissionRuleSchema } from '../finance/schemas/commission-rule.schema';
 import { InventoryMovementSchema } from '../inventory/schemas/inventory-movement.schema';
@@ -40,6 +42,8 @@ const hasMongoUri = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.t
             { name: 'Seller', schema: SellerSchema, collection: COLLECTIONS.SELLERS },
             { name: 'SellerVerificationDoc', schema: SellerVerificationDocSchema, collection: COLLECTIONS.SELLER_DOCUMENTS },
             { name: 'Product', schema: ProductSchema, collection: COLLECTIONS.PRODUCTS },
+            { name: 'ProductVariant', schema: ProductVariantSchema, collection: COLLECTIONS.PRODUCT_VARIANTS },
+            { name: 'ProductRevision', schema: ProductRevisionSchema, collection: COLLECTIONS.PRODUCT_REVISIONS },
             { name: 'SellerListing', schema: SellerListingSchema, collection: COLLECTIONS.SELLER_LISTINGS },
             { name: 'Category', schema: CategorySchema, collection: COLLECTIONS.CATEGORIES },
             { name: 'Brand', schema: BrandSchema, collection: COLLECTIONS.BRANDS },

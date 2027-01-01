@@ -21,11 +21,12 @@ export const COLLECTIONS = {
   SELLER_DOCUMENTS: 'seller_documents',
   SELLER_SERVICEABILITY: 'seller_serviceability',
 
-  // Catalogue (5)
+  // Catalogue (6)
   CATEGORIES: 'categories',
   BRANDS: 'brands',
   PRODUCTS: 'products',
   PRODUCT_VARIANTS: 'product_variants',
+  PRODUCT_REVISIONS: 'product_revisions',
   SELLER_LISTINGS: 'seller_listings',
 
   // Inventory (3)

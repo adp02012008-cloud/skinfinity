@@ -260,16 +260,48 @@ export class StorageService {
     if (this.productModel) {
       const productRef = await this.productModel.exists({ imageAssetIds: assetId });
       if (productRef) return 'products';
+      const db = this.productModel.db;
+      const assetStr = assetId.toString();
+      const collectionChecks: Array<{ name: string; filter: Record<string, unknown> }> = [
+        { name: 'product_variants', filter: { imageAssetIds: assetId } },
+        {
+          name: 'product_revisions',
+          filter: {
+            $or: [
+              { 'proposedChanges.imageAssetIds': { $in: [assetId, assetStr] } },
+              { 'baseSnapshot.imageAssetIds': { $in: [assetId, assetStr] } },
+            ],
+          },
+        },
+        { name: 'brands', filter: { logoAssetId: assetId } },
+        { name: 'categories', filter: { imageAssetId: assetId } },
+        { name: 'invoices', filter: { documentAssetId: assetId } },
+        { name: 'disputes', filter: { evidenceAssetIds: assetId } },
+        { name: 'returns', filter: { evidenceAssetIds: assetId } },
+        { name: 'reviews', filter: { imageAssetIds: assetId } },
+        { name: 'shipment_events', filter: { evidenceAssetId: assetId } },
+        { name: 'shipments', filter: { deliveryProofAssetId: assetId } },
+        { name: 'support_messages', filter: { attachmentAssetIds: assetId } },
+        { name: 'users', filter: { profileImageAssetId: assetId } },
+      ];
+      if (db?.collection) {
+        for (const check of collectionChecks) {
+          const found = await db.collection(check.name).findOne(check.filter, { projection: { _id: 1 } });
+          if (found) return check.name;
+        }
+      }
     }
     if (this.sellerModel) {
       const sellerRef = await this.sellerModel.exists({
         $or: [{ logoAssetId: assetId }, { bannerAssetId: assetId }],
       });
       if (sellerRef) return 'sellers';
-      const docRef = await this.sellerModel.db
-        .collection('seller_documents')
-        .findOne({ fileAssetId: assetId }, { projection: { _id: 1 } });
-      if (docRef) return 'seller_documents';
+      if (this.sellerModel.db?.collection) {
+        const docRef = await this.sellerModel.db
+          .collection('seller_documents')
+          .findOne({ fileAssetId: assetId }, { projection: { _id: 1 } });
+        if (docRef) return 'seller_documents';
+      }
     }
     return null;
   }

@@ -383,3 +383,40 @@
   - Seller debug APK rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1` (device `RZCY603ZCGN` not connected during build).
 - **Manual Render deploy required**: Yes — click **Manual Deploy → Deploy latest commit** on Render (`skinfinity-api-staging`) for the new backend validation and Admin product detail/image endpoints.
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.7A — Comprehensive Architecture, Functionality & UX Audit (Completed)
+
+- Created [MARKETPLACE_FUNCTIONALITY_AUDIT.md](MARKETPLACE_FUNCTIONALITY_AUDIT.md) (verified at commit `36a5ec9`).
+- Audited 11 backend controllers, 51 Mongoose schemas, 112 frontend routes (40 Buyer, 35 Seller, 37 Admin), and 14 `FileAsset`-referencing schema fields.
+- Catalogued **26 real issues** (6 Critical, 10 High, 7 Medium, 3 Low) with root causes, source files, severities, and prioritized roadmap.
+
+
+## Phase 19.7B — Unified Product Creation, Variants, Listings, Inventory & Revisions (Implemented — Pending Live Staging Verification)
+
+- **Batch 1 Critical Audit Fixes included**:
+  - `AUD-003`: Moved `/admin/storage/{usage,files,cleanup}` into `AdminController` (protected by `AdminAccessGuard` + `PermissionsGuard`); fixed `fileCount` & added dry-run orphan scan button in `AdminStoragePage`.
+  - `AUD-011`: Expanded `StorageService.isAssetReferenced` to check all **14 `FileAsset`-referencing schema fields** plus `product_revisions`.
+  - `AUD-001`: Fixed Buyer `HomePage` (`newArrivals` + API-origin `resolveHomeImageUrl`).
+  - `AUD-002` + `AUD-025`: Fixed Seller `DashboardPage` nested response mapping + added `orders` counts to `GET /seller/dashboard`.
+  - `AUD-007`: Fixed Buyer `ProductsPage` to respect `:slug` / `:sellerSlug` for category, brand, and storefront filtering.
+  - `AUD-014` & `AUD-016`: Fixed `SellerDocumentsPage` (`verificationStatus`) and added delete confirmation to `SellerDeliverySettingsPage`.
+- **New `ProductRevision` schema (52nd collection)**:
+  - Registered in `database.constants.ts`, `schema-registry.ts`, `SellersModule`, and `AdminModule`.
+  - Safe moderated edits for `APPROVED` products without touching the live version until Admin approves.
+- **Backend APIs**:
+  - `POST /seller/products/unified` (compensated creation of Product + Variants + Draft Listings + Inventory + Movements).
+  - `GET /seller/products/:id/workspace`, `POST /seller/products/:id/revisions`.
+  - `POST /admin/revisions/:revisionId/{approve,reject}`, expanded `GET /admin/products/:id` (variants, listings, revisions), and variant image promotion on approval.
+  - Enriched `searchApprovedCatalogue`, `listProducts`, `listListings`, `listInventory` (zero raw MongoDB IDs required).
+- **Frontends**:
+  - Seller: New 8-section `UnifiedProductWizard.tsx` (Create New vs Sell Existing searchable picker, Basics, `ProductImageManager`, Variations with presets & combo generator, Variant table with bulk apply, Simple pricing/stock, Delivery preview, Review & Submit), redesigned `SellerListingsPage` (no raw ID input, inline price editing) and `SellerInventoryPage` (product/variant/SKU, on-hand/reserved/available, custom reason), and `RevisionRequestCard` on `EditProductPage`.
+  - Buyer: Variant selector chips on `ProductDetailPage` with colour/variant gallery switching and live price/MRP/discount updates.
+  - Admin: Expanded `AdminProductDetailPage` with variants, prepared/active listings, and side-by-side revision review.
+- **Verification**:
+  - `pnpm build`: **9/9** · `pnpm typecheck`: **14/14** · `pnpm lint`: **14/14 (0 errors, 0 warnings)**
+  - `pnpm test`: **15/15** API suites (`79/79` tests including `database.schemas.spec.ts` **52/52 collections**) · `pnpm audit --prod`: **0 known vulnerabilities**
+  - Both Seller and Buyer Android debug APKs rebuilt with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1`.
+- **Manual Render deploy required**: Yes — deploy latest commit on Render (`skinfinity-api-staging`) and run `pnpm db:indexes` for the new `product_revisions` collection.
+- **Still pending live test**: End-to-end live staging verification (Products A/B/C through Seller → Admin → Buyer + physical phone reinstall + Playwright screenshots) after Render deploy.
+- **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.

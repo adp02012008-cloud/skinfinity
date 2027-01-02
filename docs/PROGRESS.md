@@ -654,3 +654,37 @@
 - **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**.
 - **Android Debug APKs**: Rebuilt **both Buyer and Seller** debug APKs with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1` (`BUILD SUCCESSFUL`). Physical device testing remains pending under Batch G (no ADB device connected).
 - **Remaining Honesty Notes**: `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Live payments, refunds, and payouts remain disabled. Budget spend: **₹0**.
+
+
+## Phase 19.8B.5 — Sub-batch D8 Final Verification & Batch D Closure
+
+- **Actual Registered Route Inventory** (counted directly from `router.tsx` files):
+  - **Buyer (`Sk infinity`)**: **40** routes
+  - **Seller (`Skinfinity Seller Centre`)**: **35** routes
+  - **Admin (`Skinfinity Admin Portal`)**: **37** routes
+  - **Total**: **112** registered routes
+- **Full 8-Suite Playwright E2E Regression Pass (`skinfinity_test`, real NestJS API + real Argon2id/TOTP MFA)**:
+  - **`smoke-and-a11y.spec.ts`**: **5/5 passed** (`20.2s`, 0 Axe violations)
+  - **`seller-onboarding-product-ux.spec.ts`**: **2/2 passed** (`24.4s`, 0 Axe violations)
+  - **`seller-business-operations-ux.spec.ts`**: **3/3 passed** (`30.4s`, 0 Axe violations)
+  - **`buyer-discovery-product-ux.spec.ts`**: **3/3 passed** (`20.0s`, 0 Axe violations — caught & fixed `getByLabel('Search products', { exact: true })` strict-mode collision introduced by D7 header `aria-label`)
+  - **`buyer-checkout-orders-ux.spec.ts`**: **3/3 passed** (`28.9s`, 0 Axe violations)
+  - **`admin-operations-ux.spec.ts`**: **3/3 passed** (`23.7s`, real TOTP MFA, 0 Axe violations)
+  - **`shared-navigation-notifications-ux.spec.ts`**: **2/2 passed** (`17.1s`, 0 Axe violations, 0 overflow across 6 viewports)
+  - **`authenticated-variant-lifecycle.spec.ts`**: **1/1 passed** (`22.6s`, 0 Axe violations)
+  - **Total**: **8/8 suites passed — 22/22 tests passed, 0 failed, 0 skipped, 0 Axe violations**
+- **Full Monorepo Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**.
+- **Android Debug APKs**: Both Buyer & Seller rebuilt cleanly in D7 targeting `https://skinfinity-api-staging.onrender.com/api/v1` (no source changes in D8). Physical device verification remains pending under **Batch G**.
+- **Release-Blocking Technical Backlog (assigned to Batch F / Phase 19.9 — NOT silently marked complete)**:
+  - Interrupted catalogue revision approval crash-recovery fault-injection test.
+  - Concurrent inventory reservation / overselling stress test & payment callback replay idempotency test.
+  - Full automated return inspection + partial refund + double-entry ledger reconciliation stress suite.
+  - Hard-refresh cookie restoration verification on hosted HTTPS origins (cross-port localhost drops HttpOnly refresh cookies).
+  - Notification concurrency & single-flight auth refresh race stress tests.
+- **Intentionally Deferred Register (₹0 Budget)**:
+  - **`AUD-022`**: Email/SMS delivery for verification & self-service password reset (deferred — no paid email/SMS provider).
+  - **`AUD-023`**: Application-level KYC encryption at rest + malware/antivirus scanning (real KYC remains blocked on staging).
+  - Live Razorpay payments, refunds, Route transfers, and real seller payouts (disabled in staging).
+  - Android background push notifications (in-app notifications used for staging).
+  - Physical Android device testing (Batch G) & Google Play Console publication (Phase 20).
+- **Staging & Budget Safety**: `Demo Wireless Headphones` untouched in `skinfinity_staging`; **₹0** budget spend; Render backend (`skinfinity-api-staging`, `autoDeploy: false`) requires **Manual Deploy → Deploy latest commit**.

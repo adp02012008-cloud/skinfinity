@@ -112,3 +112,10 @@ Verified read-only on `skinfinity_staging` (zero records modified):
 - Added `aria-label` on Buyer header search input and `aria-hidden` + contrast fix on search icon.
 - Executed `tests/e2e/shared-navigation-notifications-ux.spec.ts`: **2 passed (20.1s)**, 0 failed, 0 skipped, 0 Axe violations, 0 horizontal overflow across all 6 viewports (`360×800` through `1440×900`).
 - Rebuilt **both Buyer and Seller Android debug APKs** targeting `https://skinfinity-api-staging.onrender.com/api/v1`.
+
+
+### Sub-batch D8 Final Closure Summary (Batch D Complete)
+- **Route inventory verified from `router.tsx`**: Buyer **40**, Seller **35**, Admin **37** (**112 total**).
+- **All 8 Playwright E2E suites passed**: **22/22 tests passed, 0 failed, 0 skipped, 0 Axe violations** (desktop + mobile `390×844` + 6-viewport overflow audit).
+- Caught & resolved `getByLabel('Search products', { exact: true })` strict-mode collision in `buyer-discovery-product-ux.spec.ts` caused by D7's Buyer header `aria-label`.
+- Remaining technical stress/fault-injection items cleanly assigned to **Batch F / Phase 19.9**; deferred ₹0-budget items (`AUD-022`, `AUD-023`, live payments/payouts, push notifications, physical Android Batch G) explicitly documented.

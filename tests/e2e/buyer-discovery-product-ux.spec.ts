@@ -290,7 +290,7 @@ test.describe.serial('D4 Real Browser Buyer Discovery & PDP UX (skinfinity_test)
 
   test('2. Search (name, brand, special chars, empty), filters (category, brand, price, in-stock), sort & URL persistence', async ({ page }) => {
     await page.goto(`${BUYER_URL}/search`);
-    const searchInput = page.getByLabel('Search products');
+    const searchInput = page.getByLabel('Search products', { exact: true });
     await searchInput.fill(brandName);
     await page.getByRole('button', { name: 'Search' }).click();
     await expect(page.getByText(`D4 Aero Tee ${runId}`)).toBeVisible({ timeout: 10_000 });

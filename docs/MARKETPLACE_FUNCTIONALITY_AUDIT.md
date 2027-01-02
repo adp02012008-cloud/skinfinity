@@ -228,3 +228,10 @@ Keep the existing 4-collection architecture (`Product` → `ProductVariant` → 
 - Verified canonical `/notifications` API, read/unread persistence, cross-seller/cross-buyer isolation, mobile drawer navigation, Axe accessibility, and 6-viewport responsive overflow (`tests/e2e/shared-navigation-notifications-ux.spec.ts`: **2 passed, 0 failed, 0 skipped, 0 Axe violations**).
 - Both Buyer & Seller Android debug APKs rebuilt against staging API URL.
 - Remaining items: physical Android device testing (Batch G), Render manual deploy (`autoDeploy: false`), `AUD-022`/`AUD-023`, live payments/refunds/payouts under ₹0 budget, and **Sub-batch D8** (final route-by-route verification & audit closure).
+
+
+### Phase 19.8B.5 — Sub-batch D8 Final Batch D Closure
+- **Actual route counts**: Buyer `40`, Seller `35`, Admin `37` (`112` total).
+- **E2E regression status**: **8/8 suites passed (22/22 tests, 0 failed, 0 skipped, 0 Axe violations)** against live NestJS API & `skinfinity_test`.
+- **Classification honesty**: Core discovery, onboarding, product/variant/revision lifecycle, inventory, orders, shipments, returns, sandbox payment, support threads, canonical notifications, and Admin TOTP MFA flows are **FUNCTIONALLY VERIFIED** via real browser E2E. Stress/fault-injection concurrency items remain **IMPLEMENTED — VERIFICATION PENDING** (Batch F / Phase 19.9). `AUD-022`, `AUD-023`, live payments/refunds/payouts, background push, and physical Android testing (Batch G) remain **INTENTIONALLY DEFERRED**.
+- Confirmed `Demo Wireless Headphones` remains untouched in `skinfinity_staging`.

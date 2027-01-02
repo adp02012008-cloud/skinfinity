@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { ReferenceNumberService } from '../../common/services/reference-number.service';
 import { COLLECTIONS } from '../../database/database.constants';
 import { AuditLogSchema } from '../audit/schemas/audit-log.schema';
 import { SellerSchema } from '../sellers/schemas/seller.schema';
@@ -45,7 +46,8 @@ const hasMongoUri = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.t
     RolesGuard,
     PermissionsGuard,
     SellerOwnershipGuard,
+    ReferenceNumberService,
   ],
-  exports: [TokenService, PasswordService, CryptoService, JwtAuthGuard, RolesGuard, PermissionsGuard, SellerOwnershipGuard],
+  exports: [TokenService, PasswordService, CryptoService, JwtAuthGuard, RolesGuard, PermissionsGuard, SellerOwnershipGuard, ReferenceNumberService],
 })
 export class AuthModule {}

@@ -11,6 +11,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Types, type Model } from 'mongoose';
 import { ERROR_CODES } from '../../common/constants/error-codes';
 import { buildPaginationMeta } from '../../common/dto/pagination.dto';
+import { ReferenceNumberService } from '../../common/services/reference-number.service';
 import { escapeRegex } from '../../common/utils/filter-safety.util';
 import type { BrandDocument } from '../catalog/schemas/brand.schema';
 import type { CategoryDocument } from '../catalog/schemas/category.schema';
@@ -71,6 +72,7 @@ export class SellerPortalService {
     @Optional() @InjectModel('Notification') private readonly notificationModel?: Model<NotificationDocument>,
     @Optional() @InjectModel('ProductRevision') private readonly revisionModel?: Model<ProductRevisionDocument>,
     @Optional() private readonly skuGenerator?: SkuGeneratorService,
+    @Optional() private readonly refService?: ReferenceNumberService,
   ) {}
 
   private async generateBackendSku(params: {
@@ -519,9 +521,11 @@ export class SellerPortalService {
     try {
       const baseSlug = slugifyProductName(dto.name) || 'product';
       const slug = `${baseSlug}-${Date.now().toString(36)}`;
+      const referenceCode = this.refService ? await this.refService.generate('PRD') : undefined;
       const product = await productModel.create({
         name: dto.name.trim(),
         slug,
+        ...(referenceCode ? { referenceCode } : {}),
         description: dto.description.trim(),
         shortDescription: dto.shortDescription?.trim(),
         categoryId: new Types.ObjectId(dto.categoryId),
@@ -992,10 +996,12 @@ export class SellerPortalService {
 
     const baseSlug = slugifyProductName(dto.name) || 'product';
     const slug = `${baseSlug}-${Date.now().toString(36)}`;
+    const referenceCode = this.refService ? await this.refService.generate('PRD') : undefined;
 
     return productModel.create({
       name: dto.name.trim(),
       slug,
+      ...(referenceCode ? { referenceCode } : {}),
       description: dto.description.trim(),
       shortDescription: dto.shortDescription?.trim(),
       categoryId: new Types.ObjectId(dto.categoryId),

@@ -38,6 +38,7 @@ import type {
   UpdateProfileDto,
 } from '../dto/auth.dto';
 import { AuthAuditService } from './auth-audit.service';
+import { ReferenceNumberService } from '../../../common/services/reference-number.service';
 import { CryptoService } from './crypto.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
@@ -67,6 +68,7 @@ export class AuthService {
     @Optional() @InjectModel('Address') private readonly addressModel?: Model<AddressDocument>,
     @Optional() @InjectModel('Seller') private readonly sellerModel?: Model<SellerDocument>,
     @Optional() @InjectModel('SellerMembership') private readonly membershipModel?: Model<SellerMembershipDocument>,
+    @Optional() private readonly refService?: ReferenceNumberService,
   ) {}
 
   private requireDb(): {
@@ -261,9 +263,11 @@ export class AuthService {
       .replace(/(^-|-$)/g, '')
       .slice(0, 80);
     const storeSlug = `${baseSlug || 'store'}-${Date.now().toString(36)}`;
+    const referenceCode = this.refService ? await this.refService.generate('SEL') : undefined;
 
     const seller = await sellerModel.create({
       ownerUserId: user._id,
+      ...(referenceCode ? { referenceCode } : {}),
       businessName: dto.businessName.trim(),
       storeName: dto.storeName.trim(),
       storeSlug,

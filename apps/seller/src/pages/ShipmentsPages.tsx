@@ -124,7 +124,7 @@ export function SellerShipmentDetailPage() {
               <li key={e.id} className="border-l-2 border-indigo-200 pl-3">
                 <p className="font-medium text-slate-900">{e.status} <span className="text-[11px] text-slate-500">({e.source})</span></p>
                 <p className="text-xs text-slate-600">{e.description}</p>
-                <p className="text-[11px] text-slate-400">{new Date(e.eventAt).toLocaleString()}</p>
+                <p className="text-[11px] text-slate-600">{new Date(e.eventAt).toLocaleString()}</p>
               </li>
             ))}
           </ul>

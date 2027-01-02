@@ -198,3 +198,9 @@ Keep the existing 4-collection architecture (`Product` → `ProductVariant` → 
 4. **Batch 4 — Revision Workflow & Live End-to-End Verification:**
    - `AUD-018` + `AUD-024`: `ProductRevision` schema/workflow + scheduled orphan cleanup job.
    - `AUD-026`: Reinstall both APKs on `RZCY603ZCGN` and execute full live Seller → Admin → Buyer test pass.
+
+
+### Phase 19.8B.5 — Sub-batch D3 Verification Status
+- Verified Seller Inventory, Orders, Prepare Shipment, Shipment Detail, Returns, Finance/Earnings, and Support end-to-end in Chromium against `skinfinity_test` (`tests/e2e/seller-business-operations-ux.spec.ts`: **3 passed, 0 failed, 0 skipped, 0 Axe violations**).
+- Confirmed `Demo Wireless Headphones` remains untouched in `skinfinity_staging`.
+- Deferred/pending items remain unchanged: physical Android device testing (Batch G), Render manual deploy (`autoDeploy: false`), `AUD-022`/`AUD-023`, and live payments/refunds/payouts under ₹0 budget.

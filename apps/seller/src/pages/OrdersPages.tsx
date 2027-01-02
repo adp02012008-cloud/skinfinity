@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Card, CopyableReference, Input } from '@marketplace/ui';
-import type { SellerOrder } from '@marketplace/shared-types';
+import type { SellerOrder, ShipmentSummary } from '@marketplace/shared-types';
 import { apiClient } from '../lib/api';
 import { useSellerAuthStore } from '../stores/authStore';
 
@@ -21,7 +21,7 @@ function useSellerHeaders(): Record<string, string> {
 
 export function SellerOrdersPage({ statusFilter }: { statusFilter?: string }) {
   const headers = useSellerHeaders();
-  const { data, isLoading } = useQuery<{ items: SellerOrder[]; total: number }>({
+  const { data, isLoading, isError, error } = useQuery<{ items: SellerOrder[]; total: number }>({
     queryKey: ['seller-orders', statusFilter ?? 'all'],
     queryFn: () =>
       apiClient.request('/seller/orders', {
@@ -31,6 +31,13 @@ export function SellerOrdersPage({ statusFilter }: { statusFilter?: string }) {
   });
 
   if (isLoading) return <div className="py-10 text-sm text-slate-500">Loading seller orders...</div>;
+  if (isError) {
+    return (
+      <div className="rounded-lg bg-rose-50 p-4 text-sm text-rose-700">
+        {error instanceof Error ? error.message : 'Unable to load seller orders.'}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -78,10 +85,16 @@ export function SellerOrdersPage({ statusFilter }: { statusFilter?: string }) {
 
 export function SellerOrderDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const headers = useSellerHeaders();
   const qc = useQueryClient();
   const [rejectReason, setRejectReason] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [showShipmentForm, setShowShipmentForm] = useState(false);
+  const [shippingMethod, setShippingMethod] = useState<'SELF_DELIVERY' | 'LOCAL_DELIVERY' | 'COURIER'>('SELF_DELIVERY');
+  const [courierName, setCourierName] = useState('');
+  const [trackingNumber, setTrackingNumber] = useState('');
+  const [shipQtys, setShipQtys] = useState<Record<string, string>>({});
 
   const { data: order, isLoading } = useQuery<SellerOrder>({
     queryKey: ['seller-order', id],
@@ -99,6 +112,35 @@ export function SellerOrderDetailPage() {
     onSuccess: (updated) => {
       setErrorMsg('');
       qc.setQueryData(['seller-order', id], updated);
+    },
+    onError: (err: Error) => setErrorMsg(err.message),
+  });
+
+  const createShipmentMutation = useMutation({
+    mutationFn: async () => {
+      if (!order) throw new Error('Order not loaded.');
+      const items = order.itemSnapshots
+        .map((snap) => ({
+          listingId: snap.listingId,
+          quantity: Math.trunc(Number(shipQtys[snap.listingId] ?? String(snap.quantity))),
+        }))
+        .filter((it) => it.quantity > 0);
+      if (items.length === 0) throw new Error('Enter a quantity greater than 0 for at least one item.');
+      return apiClient.request<ShipmentSummary>(`/seller/orders/${order.id}/shipments`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          shippingMethod,
+          ...(courierName.trim() ? { courierName: courierName.trim() } : {}),
+          ...(trackingNumber.trim() ? { trackingNumber: trackingNumber.trim() } : {}),
+          items,
+        }),
+      });
+    },
+    onSuccess: (created) => {
+      setErrorMsg('');
+      void qc.invalidateQueries({ queryKey: ['seller-shipments'] });
+      navigate(`/shipments/${created.id}`);
     },
     onError: (err: Error) => setErrorMsg(err.message),
   });
@@ -156,9 +198,9 @@ export function SellerOrderDetailPage() {
             </Button>
           )}
           {['ACCEPTED', 'PACKING', 'PACKED'].includes(order.orderStatus) && (
-            <Link to="/shipments" className="block">
-              <Button variant="outline" className="w-full">Prepare Shipment</Button>
-            </Link>
+            <Button variant="outline" className="w-full" onClick={() => setShowShipmentForm((v) => !v)}>
+              {showShipmentForm ? 'Cancel Shipment Form' : 'Prepare Shipment'}
+            </Button>
           )}
           {['CONFIRMED', 'ACCEPTED'].includes(order.orderStatus) && (
             <div className="space-y-2 border-t border-slate-100 pt-3">
@@ -179,6 +221,62 @@ export function SellerOrderDetailPage() {
           )}
         </Card>
       </div>
+
+      {showShipmentForm ? (
+        <Card className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">Prepare Shipment for {order.sellerOrderNumber}</h2>
+            <p className="text-xs text-slate-600">
+              Order items and quantities are prefilled automatically. A shipment reference will be generated by the backend.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="shipMethod" className="mb-1 block text-sm font-medium text-slate-700">Shipping Method</label>
+              <select
+                id="shipMethod"
+                value={shippingMethod}
+                onChange={(e) => setShippingMethod(e.target.value as 'SELF_DELIVERY' | 'LOCAL_DELIVERY' | 'COURIER')}
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+              >
+                <option value="SELF_DELIVERY">Self Delivery</option>
+                <option value="LOCAL_DELIVERY">Local Delivery</option>
+                <option value="COURIER">External Courier</option>
+              </select>
+            </div>
+            <Input label="Courier Name (optional)" value={courierName} onChange={(e) => setCourierName(e.target.value)} placeholder="e.g. Delhivery" />
+            <Input label="Tracking Number (optional)" value={trackingNumber} onChange={(e) => setTrackingNumber(e.target.value)} placeholder="Actual courier tracking #" />
+          </div>
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <p className="text-xs font-semibold uppercase text-slate-500">Items to Ship</p>
+            {order.itemSnapshots.map((item) => (
+              <div key={item.listingId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div>
+                  <p className="font-medium text-slate-900">{item.productTitle}</p>
+                  <p className="text-xs text-slate-500">SKU: {item.sellerSku} · Ordered: {item.quantity}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label htmlFor={`shipQty-${item.listingId}`} className="text-xs text-slate-600">Ship qty</label>
+                  <input
+                    id={`shipQty-${item.listingId}`}
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    value={shipQtys[item.listingId] ?? String(item.quantity)}
+                    onChange={(e) => setShipQtys((prev) => ({ ...prev, [item.listingId]: e.target.value }))}
+                    className="h-9 w-20 rounded border border-slate-300 bg-white px-2 text-sm"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <Button disabled={createShipmentMutation.isPending} onClick={() => createShipmentMutation.mutate()}>
+              {createShipmentMutation.isPending ? 'Creating Shipment...' : 'Create Shipment'}
+            </Button>
+          </div>
+        </Card>
+      ) : null}
     </div>
   );
 }

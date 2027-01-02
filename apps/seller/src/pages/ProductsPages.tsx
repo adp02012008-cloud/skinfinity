@@ -1731,6 +1731,7 @@ export function SellerListingsPage() {
 
 interface EnrichedInventory {
   id: string;
+  productReferenceCode?: string | null;
   productName: string;
   variantLabel?: string | null;
   sellerSku: string;
@@ -1741,6 +1742,16 @@ interface EnrichedInventory {
   safetyStock: number;
 }
 
+interface InventoryMovementRow {
+  _id: string;
+  movementType: string;
+  quantity: number;
+  previousQuantity: number;
+  newQuantity: number;
+  reason?: string;
+  createdAt: string;
+}
+
 export function SellerInventoryPage() {
   const accessToken = useSellerAuthStore((s) => s.accessToken);
   const qc = useQueryClient();
@@ -1748,6 +1759,8 @@ export function SellerInventoryPage() {
   const [search, setSearch] = useState('');
   const [stockFilter, setStockFilter] = useState<'ALL' | 'LOW' | 'OOS' | 'IN'>('ALL');
   const [customDelta, setCustomDelta] = useState<Record<string, string>>({});
+  const [thresholdDraft, setThresholdDraft] = useState<Record<string, string>>({});
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
 
@@ -1756,13 +1769,23 @@ export function SellerInventoryPage() {
     enabled: Boolean(accessToken),
     queryFn: () => apiClient.get<{ success: boolean; data: EnrichedInventory[] }>('/seller/inventory', accessToken ?? undefined),
   });
+
+  const historyQuery = useQuery({
+    queryKey: ['seller', 'inventory-history', historyId],
+    enabled: Boolean(accessToken && historyId),
+    queryFn: () => apiClient.get<{ success: boolean; data: InventoryMovementRow[] }>(`/seller/inventory/${historyId}/history`, accessToken ?? undefined),
+  });
+
   const adjust = useMutation({
     mutationFn: ({ id, delta }: { id: string; delta: number }) =>
       apiClient.post(`/seller/inventory/${id}/adjust`, { delta, reason: reason.trim() || 'Manual stock adjustment' }, accessToken ?? undefined),
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       setErrMsg(null);
       setOkMsg('Stock updated and movement recorded.');
       void qc.invalidateQueries({ queryKey: ['seller', 'inventory'] });
+      if (historyId === vars.id) {
+        void qc.invalidateQueries({ queryKey: ['seller', 'inventory-history', vars.id] });
+      }
     },
     onError: (e) => {
       setOkMsg(null);
@@ -1770,10 +1793,28 @@ export function SellerInventoryPage() {
     },
   });
 
+  const saveThreshold = useMutation({
+    mutationFn: ({ id, safetyStock }: { id: string; safetyStock: number }) =>
+      apiClient.patch(`/seller/inventory/${id}/settings`, { safetyStock }, accessToken ?? undefined),
+    onSuccess: () => {
+      setErrMsg(null);
+      setOkMsg('Low-stock threshold updated.');
+      void qc.invalidateQueries({ queryKey: ['seller', 'inventory'] });
+    },
+    onError: (e) => {
+      setOkMsg(null);
+      setErrMsg(e instanceof Error ? e.message : 'Unable to update threshold.');
+    },
+  });
+
   const rawItems = data?.data ?? [];
   const items = rawItems.filter((i) => {
     const q = search.trim().toLowerCase();
-    const matchesQuery = !q || i.productName.toLowerCase().includes(q) || i.sellerSku.toLowerCase().includes(q);
+    const matchesQuery =
+      !q ||
+      i.productName.toLowerCase().includes(q) ||
+      i.sellerSku.toLowerCase().includes(q) ||
+      (i.productReferenceCode?.toLowerCase().includes(q) ?? false);
     if (!matchesQuery) return false;
     if (stockFilter === 'OOS') return i.availableQuantity === 0;
     if (stockFilter === 'LOW') return i.availableQuantity > 0 && i.availableQuantity <= i.safetyStock;
@@ -1793,7 +1834,8 @@ export function SellerInventoryPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Input
-          placeholder="Search inventory by name or SKU..."
+          placeholder="Search by name, SKU, or PRD ref..."
+          aria-label="Search inventory"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
@@ -1826,7 +1868,7 @@ export function SellerInventoryPage() {
         />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[780px] text-left text-sm">
+          <table className="w-full min-w-[920px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Product / Variant</th>
@@ -1834,8 +1876,9 @@ export function SellerInventoryPage() {
                 <th className="px-4 py-3">On Hand</th>
                 <th className="px-4 py-3">Reserved</th>
                 <th className="px-4 py-3">Available</th>
+                <th className="px-4 py-3">Low Threshold</th>
                 <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Adjust</th>
+                <th className="px-4 py-3 text-right">Adjust / History</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -1843,16 +1886,41 @@ export function SellerInventoryPage() {
                 const isOos = i.availableQuantity === 0;
                 const isLow = i.availableQuantity > 0 && i.availableQuantity <= i.safetyStock;
                 const deltaVal = customDelta[i.id] ?? '';
+                const thVal = thresholdDraft[i.id] ?? String(i.safetyStock);
                 return (
                   <tr key={i.id}>
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-900">{i.productName}</p>
-                      {i.variantLabel ? <p className="text-xs text-slate-500">{i.variantLabel}</p> : null}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                        {i.variantLabel ? <span className="text-xs text-slate-500">{i.variantLabel}</span> : null}
+                        {i.productReferenceCode ? <CopyableReference label="Ref" value={i.productReferenceCode} /> : null}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-700"><CopyableReference value={i.sellerSku} /></td>
                     <td className="px-4 py-3 text-slate-600">{i.onHandQuantity}</td>
                     <td className="px-4 py-3 text-slate-600">{i.reservedQuantity}</td>
                     <td className="px-4 py-3 font-semibold text-slate-900">{i.availableQuantity}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min="0"
+                          inputMode="numeric"
+                          aria-label={`Low-stock threshold for ${i.productName}`}
+                          value={thVal}
+                          onChange={(e) => setThresholdDraft((prev) => ({ ...prev, [i.id]: e.target.value }))}
+                          className="h-8 w-14 rounded border border-slate-300 px-1.5 text-xs"
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={saveThreshold.isPending || thVal === '' || Number(thVal) < 0 || Number(thVal) === i.safetyStock}
+                          onClick={() => saveThreshold.mutate({ id: i.id, safetyStock: Math.max(0, Math.trunc(Number(thVal))) })}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    </td>
                     <td className="px-4 py-3">
                       <Badge tone={isOos ? 'danger' : isLow ? 'warning' : 'success'}>
                         {isOos ? 'OUT_OF_STOCK' : isLow ? 'LOW_STOCK' : 'IN_STOCK'}
@@ -1885,6 +1953,13 @@ export function SellerInventoryPage() {
                       >
                         Apply
                       </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setHistoryId(historyId === i.id ? null : i.id)}
+                      >
+                        {historyId === i.id ? 'Hide History' : 'History'}
+                      </Button>
                     </td>
                   </tr>
                 );
@@ -1893,6 +1968,45 @@ export function SellerInventoryPage() {
           </table>
         </Card>
       )}
+
+      {historyId ? (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900">Inventory Movement History</h2>
+            <Button size="sm" variant="outline" onClick={() => setHistoryId(null)}>Close</Button>
+          </div>
+          {historyQuery.isLoading ? (
+            <p className="text-xs text-slate-500">Loading movement history...</p>
+          ) : (historyQuery.data?.data ?? []).length === 0 ? (
+            <p className="text-xs text-slate-500">No inventory movements recorded yet for this item.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2">Date</th>
+                    <th className="px-3 py-2">Type</th>
+                    <th className="px-3 py-2">Change</th>
+                    <th className="px-3 py-2">Before → After</th>
+                    <th className="px-3 py-2">Reason</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(historyQuery.data?.data ?? []).map((m) => (
+                    <tr key={m._id}>
+                      <td className="px-3 py-2 text-slate-500">{new Date(m.createdAt).toLocaleString()}</td>
+                      <td className="px-3 py-2"><Badge tone={m.movementType.includes('ADD') ? 'success' : 'neutral'}>{m.movementType}</Badge></td>
+                      <td className="px-3 py-2 font-semibold">{m.quantity}</td>
+                      <td className="px-3 py-2 text-slate-700">{m.previousQuantity} → {m.newQuantity}</td>
+                      <td className="px-3 py-2 text-slate-600">{m.reason ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      ) : null}
     </div>
   );
 }

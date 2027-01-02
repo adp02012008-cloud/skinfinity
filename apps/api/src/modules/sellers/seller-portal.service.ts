@@ -1336,7 +1336,7 @@ export class SellerPortalService {
     const productIds = Array.from(new Set(listings.map((l) => l.productId.toString()))).map((id) => new Types.ObjectId(id));
     const variantIds = Array.from(new Set(listings.map((l) => l.variantId?.toString()).filter(Boolean) as string[])).map((id) => new Types.ObjectId(id));
     const [products, variants] = await Promise.all([
-      productIds.length ? productModel.find({ _id: { $in: productIds } }).select('name imageAssetIds').lean() : Promise.resolve([]),
+      productIds.length ? productModel.find({ _id: { $in: productIds } }).select('name referenceCode imageAssetIds').lean() : Promise.resolve([]),
       variantIds.length ? variantModel.find({ _id: { $in: variantIds } }).select('variantCode colour size weightOrVolume').lean() : Promise.resolve([]),
     ]);
     const lMap = new Map(listings.map((l) => [l._id.toString(), l]));
@@ -1351,6 +1351,7 @@ export class SellerPortalService {
         id: i._id.toString(),
         listingId: i.listingId.toString(),
         productId: l?.productId.toString() ?? null,
+        productReferenceCode: (p as { referenceCode?: string } | null)?.referenceCode ?? null,
         productName: p?.name ?? 'Unknown product',
         primaryImageId: p?.imageAssetIds?.[0]?.toString() ?? null,
         sellerSku: l?.sellerSku ?? '—',
@@ -1410,7 +1411,39 @@ export class SellerPortalService {
       performedBy: new Types.ObjectId(ctx.userId),
     });
 
+    await this.maybeCreateLowStockNotification(ctx, updated);
+
     return updated;
+  }
+
+  private async maybeCreateLowStockNotification(
+    ctx: SellerRequestContext,
+    inv: { _id: Types.ObjectId; listingId: Types.ObjectId; availableQuantity: number; safetyStock: number },
+  ) {
+    if (inv.availableQuantity > inv.safetyStock) return;
+    const { notificationModel, listingModel } = this.requireModels();
+    const existingUnread = await notificationModel.findOne({
+      recipientUserId: new Types.ObjectId(ctx.userId),
+      notificationType: 'LOW_STOCK',
+      resourceType: 'inventory',
+      resourceId: inv._id,
+      isRead: false,
+    }).select('_id').lean();
+    if (existingUnread) return;
+    const listing = await listingModel.findById(inv.listingId).select('sellerSku').lean();
+    const skuLabel = listing?.sellerSku ?? 'item';
+    const isOos = inv.availableQuantity === 0;
+    await notificationModel.create({
+      recipientUserId: new Types.ObjectId(ctx.userId),
+      sellerId: new Types.ObjectId(ctx.sellerId),
+      notificationType: 'LOW_STOCK',
+      title: isOos ? `Out of stock: ${skuLabel}` : `Low stock alert: ${skuLabel}`,
+      message: isOos
+        ? `SKU ${skuLabel} is out of stock (0 available). Restock to keep accepting orders.`
+        : `SKU ${skuLabel} has ${inv.availableQuantity} unit(s) left (threshold: ${inv.safetyStock}).`,
+      resourceType: 'inventory',
+      resourceId: inv._id,
+    });
   }
 
   async updateInventorySettings(ctx: SellerRequestContext, inventoryId: Types.ObjectId, dto: UpdateInventorySettingsDto) {
@@ -1423,6 +1456,7 @@ export class SellerPortalService {
     if (!updated) {
       throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Inventory record not found.' });
     }
+    await this.maybeCreateLowStockNotification(ctx, updated);
     return updated;
   }
 

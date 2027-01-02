@@ -565,3 +565,20 @@
   - `SAFE_VARIANT_DEACTIVATION_PASS: true`
 - **Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (`15/15` API suites, **81/81** tests), `pnpm audit --prod` **0 known vulnerabilities**.
 - **Budget spend**: **₹0**. Live payments, refunds, and payouts remain disabled.
+
+
+## Phase 19.8B.5 — Sub-batch D3 Final Functional Verification & UX Closure
+
+- **Real Gaps Found & Fixed During D3 Audit**:
+  - `apps/api/src/modules/sellers/seller-portal.service.ts`: Added `productReferenceCode` to `listInventory` response (enabling `PRD-` search in Inventory); added `maybeCreateLowStockNotification()` called after `adjustInventory` and `updateInventorySettings` (deduplicated unread `LOW_STOCK` notifications per `(recipientUserId, inventoryId)`).
+  - `apps/api/src/modules/returns/returns-support.controller.ts`: Exposed `GET /seller/support/tickets/:id/messages` and `POST /seller/support/tickets/:id/messages` reusing existing ownership checks (`isAdmin = false`, hiding internal admin notes).
+  - `apps/seller/src/pages/ProductsPages.tsx` (`SellerInventoryPage`): Added `PRD-` reference code search & `CopyableReference` display, inline low-stock threshold (`safetyStock`) editor (`PATCH /seller/inventory/:id/settings`), and inline **Inventory Movement History** panel (`GET /seller/inventory/:id/history`).
+  - `apps/seller/src/pages/OrdersPages.tsx` (`SellerOrdersPage` & `SellerOrderDetailPage`): Replaced error-swallowing empty state with explicit error banner on `GET /seller/orders` failure; replaced dead `/shipments` link with an inline **Prepare Shipment** form prefilling order items & quantities, auto-associating the selected order (zero manual IDs), optional external courier/tracking, calling `POST /seller/orders/:id/shipments`, and redirecting to `/shipments/:id`.
+  - `apps/seller/src/pages/ReturnsSupportPages.tsx`: Added `CopyableReference` for return numbers and read-only auto-refund notice (`Sandbox Refunds Only`); upgraded `SellerSupportPage` with **Issue Category** selector, **Related Order** dropdown (zero manual MongoDB IDs), `CopyableReference` for ticket numbers, and expandable **Conversation** thread with reply composer.
+  - **Accessibility fixes caught by Axe**: Upgraded timestamp text from `text-slate-400` (`2.56:1`) to `text-slate-600` in `ShipmentsPages.tsx` and `ReturnsSupportPages.tsx`.
+- **Authenticated Browser E2E Verification (`tests/e2e/seller-business-operations-ux.spec.ts`, `skinfinity_test`)**:
+  - **`3 passed (28.7s)`**, **0 failed**, **0 skipped**, **0 Axe violations** across desktop and `390×844` mobile viewports.
+  - Verified live: inventory search (name, SKU, `PRD-`), cross-seller search isolation, `OOS` filter, custom `±qty` adjustments, negative-stock rejection preserving `reservedQuantity = 2`, low-stock threshold alert dedup (`1` unread `LOW_STOCK` notification), movement history (`10 → 15`), prefilled **Prepare Shipment**, overshipment guard (`only 2 remain unshipped`), shipment creation & detail timeline, return approval (`REQUESTED → APPROVED`), sandbox finance/earnings & settlement display, and support ticket creation with related-order selector + conversation reply.
+  - Screenshots captured in `test-results/seller-d3-ux/`.
+- **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**, Seller Android debug APK rebuilt (`BUILD SUCCESSFUL in 13s`).
+- **Remaining Honesty Notes**: Physical Android device reinstall/test remains under Batch G; `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Live payments, refunds, and payouts remain disabled. Budget spend: **₹0**.

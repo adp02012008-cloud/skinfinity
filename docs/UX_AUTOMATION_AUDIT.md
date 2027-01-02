@@ -75,3 +75,12 @@ Verified read-only on `skinfinity_staging` (zero records modified):
   - Live Razorpay / Route payments, refunds, and seller payouts remain disabled in staging.
   - Variant-level image revision editing inside `RevisionRequestCard`, full end-to-end Playwright suite (30 workflows), and physical phone reinstall remain follow-up work.
   - Release signing keystores and Google Play Console registration are deferred until Phase 20.
+
+
+### Sub-batch D3 Closure Update (Verified via Real Browser E2E)
+- Added `productReferenceCode` search & inline low-stock threshold + movement history panel in `SellerInventoryPage`, with backend deduplicated `LOW_STOCK` notifications.
+- Replaced dead `/shipments` link on `SellerOrderDetailPage` with inline prefilled **Prepare Shipment** form (zero manual IDs).
+- Added error banner on `SellerOrdersPage` (fixed silent error swallowing).
+- Upgraded `SellerReturnsPage` (`CopyableReference`, sandbox refund labeling) and `SellerSupportPage` (category selector, related-order dropdown, conversation thread + seller message endpoints).
+- Fixed WCAG AA timestamp contrast (`text-slate-400` → `text-slate-600`) in `ShipmentsPages.tsx` and `ReturnsSupportPages.tsx`.
+- Executed `tests/e2e/seller-business-operations-ux.spec.ts`: **3 passed (28.7s)**, 0 failed, 0 skipped, 0 Axe violations (desktop + `390×844` mobile).

@@ -146,6 +146,22 @@ export class SellerReturnsSupportController {
   createTicket(@Req() req: Request & { user: SellerRequestContext }, @Body() dto: CreateSupportTicketDto) {
     return this.service.createTicket(req.user.userId, 'SELLER', dto);
   }
+
+  @Get('support/tickets/:id/messages')
+  @RequirePermissions('order.read')
+  getMessages(@Req() req: Request & { user: SellerRequestContext }, @Param('id', ParseObjectIdPipe) id: string) {
+    return this.service.getTicketMessages(id, req.user.userId, false);
+  }
+
+  @Post('support/tickets/:id/messages')
+  @RequirePermissions('order.read')
+  addMessage(
+    @Req() req: Request & { user: SellerRequestContext },
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: CreateSupportMessageDto,
+  ) {
+    return this.service.addTicketMessage(id, req.user.userId, dto.content, false, false);
+  }
 }
 
 @ApiTags('returns-support-admin')

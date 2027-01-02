@@ -726,7 +726,33 @@
   - `STORAGE_FAIL_CLOSED_PRESERVED: true` (`inspectionErrors >= 1`, `deletedCount: 0`, asset stays `READY`)
   - `STORAGE_ATTACHMENT_WINS_RACE_PRESERVED: true` (post-claim re-verify preserves newly attached file, `deletedCount: 0`, status restored to `READY`)
 - **Staging & Budget Safety**: `skinfinity_staging` and `Demo Wireless Headphones` untouched; automatic physical orphan deletion remains disabled; **₹0** budget spend.
-- **Next**: Awaiting go-ahead to proceed to **Batch F — Group F2** (concurrent inventory reservations, adjustment integrity, checkout & reservation expiry).
+- **Next**: Awaiting go-ahead to proceed to **Batch F — Group F3** (payments, refunds, returns & double-entry ledger reconciliation).
+
+
+## Phase 19.8B.5 — Batch F, Group F3 (Payments, Cancellations, Returns, Refunds, Settlements & Financial Integrity)
+
+- **Reproducible MongoDB-Backed Suite Committed**: `apps/api/test/f3-financial-integrity.integration.spec.ts` (explicit `skinfinity_test` guard, cleans up only its own fixtures in `finally`) — **8/8 PASSED** (`116.5s`).
+- **5 Real Financial Integrity Defects Found & Fixed (`apps/api/src/modules/finance/finance.service.ts`)**:
+  1. `createSandboxRefund`: Fixed **over-reversal of commission on partial refunds** (changed `Math.min(so.commissionPaise, dto.amountPaise)` to incremental proportional reversal based on `priorSoRefunded` / `orderBase`).
+  2. `createSandboxRefund`: Added atomic `paymentModel.findOneAndUpdate({ _id, status: 'CAPTURED' }, { $set: { updatedAt: new Date() } })` to serialize concurrent refunds and prevent snapshot-isolation write skew; added positive-integer validation and `sellerOrder.parentOrderId === payment.parentOrderId` ownership check.
+  3. `handleRazorpayWebhook`: Added `E11000` duplicate-key catch returning `{ received: true, duplicate: true }` cleanly under concurrent replays (`20` simultaneous → `1` new, `19` duplicate, `1` persisted doc).
+  4. `createDraftSettlement`: Deducts processed `REFUND` amounts from `netPayablePaise` (recording `refundAdjustmentsPaise` accurately on both `Settlement` and `SettlementItem`), skips fully refunded orders, and maps `E11000` on `uq_settlement_items_seller_order` to `409 Conflict`.
+  5. `verifyGatewayPayment` & `getSellerFinanceSummary`: Wrapped `verifyGatewayPayment` inside a MongoDB transaction with idempotent already-captured check, amount/currency match guard, and `CANCELLED` order rejection; computed real `refundAdjustmentsPaise` in `getSellerFinanceSummary` instead of hardcoded `0`.
+- **Deterministic Scenario Verified (`qty 2 × 100,000 + 5,000 shipping = 205,000 paise`, `5%` commission)**:
+  - `commissionPaise`: **`10,250`** (₹102.50) · `sellerPayablePaise`: **`194,750`** (₹1,947.50).
+  - Commission rule mutated `5% → 15%` post-capture → historical order **unchanged** (`500` bps).
+  - Sellable return of 1 unit (`REQUESTED→APPROVED→PICKUP_SCHEDULED→RECEIVED→INSPECTED`): stock `3 → 4`, duplicate inspection blocked.
+  - Partial refund **`100,000` paise**: proportional commission reversal **`5,000` paise**, seller payable debit **`95,000` paise**, remaining seller payable **`99,750` paise**, `imbalance: 0` across 2 ledger transactions.
+  - Concurrent settlement preparation (×2): **`1` accepted (`netPayablePaise: 94,750`, `refundAdjustmentsPaise: 100,000`), `1` rejected**.
+- **Concurrent Refund & Webhook Results**:
+  - `20` parallel identical webhooks → `1` processed, `19` duplicate, `1` doc; invalid/missing signatures rejected.
+  - Two parallel `70,000` paise refunds on `100,000` paise → `1` refund doc (`70,000`), `40,000` rejected, final `30,000` accepted (`100,000` total, `imbalance: 0`).
+- **Explicit Distinction**: Verified via local sandbox/HMAC simulation only — **live Razorpay integration is NOT enabled or verified**.
+- **Retained Pending Items**: Outstanding F1/F2 items, dedicated `tests/e2e/financial-lifecycle-integrity.spec.ts` browser test (covered partially by existing D3/D5/D6 E2E suites), and process-crash fault injection mid-financial-tx.
+- **Verification**: `f3-financial-integrity` **8/8**, `f2-commerce-concurrency` **14/14**, `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** unit tests), `pnpm audit --prod` **0 known vulnerabilities**.
+- **Staging & Budget Safety**: `skinfinity_staging` and `Demo Wireless Headphones` untouched; automatic physical orphan deletion remains **disabled**; **₹0** spend.
+- **Render Deploy Note**: Backend changes in `apps/api/src/modules/finance/finance.service.ts` — trigger **Manual Deploy → Deploy latest commit** on Render (`skinfinity-api-staging`).
+- **Next**: Awaiting go-ahead for **Batch F — Group F4** (auth refresh concurrency, hosted HTTPS session restoration & cross-role RBAC matrix).
 
 
 ## Phase 19.8B.5 — Batch F, Group F2 (Orders, Inventory Concurrency, Checkout Integrity & Reservation Recovery)

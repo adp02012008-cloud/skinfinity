@@ -394,60 +394,93 @@ export class FinanceService {
 
   async verifyGatewayPayment(buyerId: string, orderId: string, dto: VerifyPaymentDto) {
     const db = this.requireDb();
-    const order = await db.orderModel.findOne({
-      _id: new Types.ObjectId(orderId),
-      buyerId: new Types.ObjectId(buyerId),
-    });
-    if (!order) {
-      throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Order not found.' });
-    }
+    const buyerObjId = new Types.ObjectId(buyerId);
+    const orderObjId = new Types.ObjectId(orderId);
 
-    const payment = await db.paymentModel.findOne({
-      parentOrderId: order._id,
-      provider: 'razorpay',
-      providerOrderId: dto.providerOrderId,
-    });
-    if (!payment) {
-      throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Payment record not found.' });
-    }
+    const result = await this.transactionService.runInTransaction(async (txSession) => {
+      const order = await db.orderModel
+        .findOne({ _id: orderObjId, buyerId: buyerObjId })
+        .session(txSession);
+      if (!order) {
+        throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Order not found.' });
+      }
 
-    const validSig = this.razorpayProvider.verifyCheckoutSignature({
-      orderId: payment.providerOrderId!,
-      paymentId: dto.providerPaymentId,
-      signature: dto.signature,
-    });
-    if (!validSig) {
-      throw new UnauthorizedException({
-        code: ERROR_CODES.PAYMENT_VERIFICATION_FAILED,
-        message: 'Invalid Razorpay payment signature.',
+      const payment = await db.paymentModel
+        .findOne({
+          parentOrderId: order._id,
+          provider: 'razorpay',
+          providerOrderId: dto.providerOrderId,
+        })
+        .session(txSession);
+      if (!payment) {
+        throw new NotFoundException({ code: ERROR_CODES.RESOURCE_NOT_FOUND, message: 'Payment record not found.' });
+      }
+
+      const validSig = this.razorpayProvider.verifyCheckoutSignature({
+        orderId: payment.providerOrderId!,
+        paymentId: dto.providerPaymentId,
+        signature: dto.signature,
       });
-    }
+      if (!validSig) {
+        throw new UnauthorizedException({
+          code: ERROR_CODES.PAYMENT_VERIFICATION_FAILED,
+          message: 'Invalid Razorpay payment signature.',
+        });
+      }
 
-    payment.providerPaymentId = dto.providerPaymentId;
-    payment.status = 'CAPTURED';
-    payment.verified = true;
-    payment.paidAt = new Date();
-    await payment.save();
+      if (payment.amountPaise !== order.grandTotalPaise || payment.currency !== order.currency) {
+        throw new ConflictException({
+          code: ERROR_CODES.CONFLICT,
+          message: 'Payment amount or currency does not match order total.',
+        });
+      }
 
-    order.paymentStatus = 'CAPTURED';
-    order.orderStatus = 'CONFIRMED';
-    await order.save();
+      if (payment.status === 'CAPTURED' && order.paymentStatus === 'CAPTURED') {
+        return {
+          orderId: order._id.toString(),
+          paymentId: payment._id.toString(),
+          status: payment.status,
+          verified: true,
+          amountPaise: payment.amountPaise,
+          currency: payment.currency,
+        };
+      }
 
-    await db.sellerOrderModel.updateMany(
-      { parentOrderId: order._id, orderStatus: 'PENDING_PAYMENT' },
-      { $set: { orderStatus: 'CONFIRMED' } },
-    );
+      if (order.orderStatus === 'CANCELLED') {
+        throw new ConflictException({
+          code: ERROR_CODES.INVALID_STATE_TRANSITION,
+          message: 'Cannot capture payment for a cancelled order.',
+        });
+      }
 
-    await this.postOrderCaptureLedger(order._id.toString());
+      payment.providerPaymentId = dto.providerPaymentId;
+      payment.status = 'CAPTURED';
+      payment.verified = true;
+      payment.paidAt = new Date();
+      await payment.save({ session: txSession });
 
-    return {
-      orderId: order._id.toString(),
-      paymentId: payment._id.toString(),
-      status: payment.status,
-      verified: true,
-      amountPaise: payment.amountPaise,
-      currency: payment.currency,
-    };
+      order.paymentStatus = 'CAPTURED';
+      order.orderStatus = 'CONFIRMED';
+      await order.save({ session: txSession });
+
+      await db.sellerOrderModel.updateMany(
+        { parentOrderId: order._id, orderStatus: 'PENDING_PAYMENT' },
+        { $set: { orderStatus: 'CONFIRMED' } },
+        { session: txSession },
+      );
+
+      return {
+        orderId: order._id.toString(),
+        paymentId: payment._id.toString(),
+        status: payment.status,
+        verified: true,
+        amountPaise: payment.amountPaise,
+        currency: payment.currency,
+      };
+    });
+
+    await this.postOrderCaptureLedger(orderId);
+    return result;
   }
 
   async handleRazorpayWebhook(rawBody: Buffer, signature: string, eventId: string) {
@@ -473,22 +506,35 @@ export class FinanceService {
       return { received: true, duplicate: true };
     }
 
-    await db.webhookEventModel.create({
-      provider: 'razorpay',
-      providerEventId,
-      eventType: payload.event ?? 'unknown',
-      status: 'PROCESSED',
-      sanitizedPayload: { event: payload.event ?? 'unknown' },
-      processedAt: new Date(),
-    });
-
-    return { received: true, duplicate: false };
+    try {
+      await db.webhookEventModel.create({
+        provider: 'razorpay',
+        providerEventId,
+        eventType: payload.event ?? 'unknown',
+        status: 'PROCESSED',
+        sanitizedPayload: { event: payload.event ?? 'unknown' },
+        processedAt: new Date(),
+      });
+      return { received: true, duplicate: false };
+    } catch (error) {
+      if (error && typeof error === 'object' && (error as { code?: number }).code === 11000) {
+        return { received: true, duplicate: true };
+      }
+      throw error;
+    }
   }
 
   // --- Refunds & Settlements ---
 
   async createSandboxRefund(adminUserId: string, dto: CreateRefundDto) {
     const db = this.requireDb();
+    if (!Number.isSafeInteger(dto.amountPaise) || dto.amountPaise <= 0) {
+      throw new BadRequestException({
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'Refund amountPaise must be a positive safe integer.',
+      });
+    }
+
     const paymentObjId = new Types.ObjectId(dto.paymentId);
     const idempotencyKey = `refund:${dto.paymentId}:${dto.sellerOrderId ?? 'full'}:${dto.amountPaise}`;
 
@@ -496,8 +542,13 @@ export class FinanceService {
       const existing = await db.refundModel.findOne({ idempotencyKey }).session(txSession);
       if (existing) return existing;
 
-      const payment = await db.paymentModel.findById(paymentObjId).session(txSession);
-      if (!payment || payment.status !== 'CAPTURED') {
+      // Serialize concurrent refunds on the same Payment to prevent snapshot-isolation write skew
+      const payment = await db.paymentModel.findOneAndUpdate(
+        { _id: paymentObjId, status: 'CAPTURED' },
+        { $set: { updatedAt: new Date() } },
+        { new: true, session: txSession },
+      );
+      if (!payment) {
         throw new ConflictException({
           code: ERROR_CODES.INVALID_STATE_TRANSITION,
           message: 'Only captured payments can be refunded.',
@@ -518,11 +569,30 @@ export class FinanceService {
       let sellerId: string | null = null;
       let commissionReversalPaise = 0;
       if (dto.sellerOrderId) {
-        const so = await db.sellerOrderModel.findById(new Types.ObjectId(dto.sellerOrderId)).session(txSession);
-        if (so) {
-          sellerId = so.sellerId.toString();
-          commissionReversalPaise = Math.min(so.commissionPaise, dto.amountPaise);
+        const soObjId = new Types.ObjectId(dto.sellerOrderId);
+        const so = await db.sellerOrderModel.findById(soObjId).session(txSession);
+        if (!so || so.parentOrderId.toString() !== payment.parentOrderId.toString()) {
+          throw new BadRequestException({
+            code: ERROR_CODES.VALIDATION_ERROR,
+            message: 'Seller order does not belong to the specified payment order.',
+          });
         }
+        sellerId = so.sellerId.toString();
+
+        // Incremental proportional commission reversal so partial refunds never double-reverse commission
+        const priorSoRefunded = existingRefunds
+          .filter((r) => r.sellerOrderId?.toString() === so._id.toString())
+          .reduce((s, r) => s + r.amountPaise, 0);
+        const orderBase = Math.max(1, so.subtotalPaise + so.shippingPaise - (so.allocatedDiscountPaise ?? 0));
+        const priorCommReversed = Math.min(
+          so.commissionPaise,
+          Math.floor((so.commissionPaise * priorSoRefunded) / orderBase),
+        );
+        const newCommReversed = Math.min(
+          so.commissionPaise,
+          Math.floor((so.commissionPaise * (priorSoRefunded + dto.amountPaise)) / orderBase),
+        );
+        commissionReversalPaise = Math.max(0, Math.min(dto.amountPaise, newCommReversed - priorCommReversed));
       }
       const sellerAdjustmentPaise = dto.amountPaise - commissionReversalPaise;
 
@@ -591,88 +661,126 @@ export class FinanceService {
     const periodStart = new Date(dto.periodStart);
     const periodEnd = new Date(dto.periodEnd);
 
-    return this.transactionService.runInTransaction(async (txSession) => {
-      const deliveredOrders = await db.sellerOrderModel
-        .find({
-          sellerId: sellerObjId,
-          orderStatus: 'DELIVERED',
-          createdAt: { $gte: periodStart, $lte: periodEnd },
-        })
-        .session(txSession);
+    try {
+      return await this.transactionService.runInTransaction(async (txSession) => {
+        const deliveredOrders = await db.sellerOrderModel
+          .find({
+            sellerId: sellerObjId,
+            orderStatus: 'DELIVERED',
+            createdAt: { $gte: periodStart, $lte: periodEnd },
+          })
+          .session(txSession);
 
-      if (deliveredOrders.length === 0) {
-        throw new BadRequestException({
-          code: ERROR_CODES.RESOURCE_NOT_FOUND,
-          message: 'No delivered eligible seller orders found for this period.',
-        });
-      }
+        if (deliveredOrders.length === 0) {
+          throw new BadRequestException({
+            code: ERROR_CODES.RESOURCE_NOT_FOUND,
+            message: 'No delivered eligible seller orders found for this period.',
+          });
+        }
 
-      const existingItems = await db.settlementItemModel
-        .find({ sellerOrderId: { $in: deliveredOrders.map((o) => o._id) } })
-        .session(txSession);
-      const alreadySettledIds = new Set(existingItems.map((i) => i.sellerOrderId.toString()));
-      const eligible = deliveredOrders.filter((o) => !alreadySettledIds.has(o._id.toString()));
+        const existingItems = await db.settlementItemModel
+          .find({ sellerOrderId: { $in: deliveredOrders.map((o) => o._id) } })
+          .session(txSession);
+        const alreadySettledIds = new Set(existingItems.map((i) => i.sellerOrderId.toString()));
+        const unsettled = deliveredOrders.filter((o) => !alreadySettledIds.has(o._id.toString()));
 
-      if (eligible.length === 0) {
+        if (unsettled.length === 0) {
+          throw new ConflictException({
+            code: ERROR_CODES.DUPLICATE_RESOURCE,
+            message: 'All eligible seller orders in this period have already been settled.',
+          });
+        }
+
+        const refunds = await db.refundModel
+          .find({
+            sellerOrderId: { $in: unsettled.map((o) => o._id) },
+            status: 'PROCESSED',
+          })
+          .session(txSession);
+        const refundBySo = new Map<string, number>();
+        for (const r of refunds) {
+          const key = r.sellerOrderId?.toString();
+          if (key) refundBySo.set(key, (refundBySo.get(key) ?? 0) + r.amountPaise);
+        }
+
+        const itemDrafts = unsettled
+          .map((so) => {
+            const refundPaise = refundBySo.get(so._id.toString()) ?? 0;
+            const netAmountPaise = Math.max(0, so.sellerPayablePaise - refundPaise);
+            return { so, refundPaise, netAmountPaise };
+          })
+          .filter((d) => d.netAmountPaise > 0);
+
+        if (itemDrafts.length === 0) {
+          throw new ConflictException({
+            code: ERROR_CODES.DUPLICATE_RESOURCE,
+            message: 'All delivered seller orders in this period have been fully refunded.',
+          });
+        }
+
+        const grossEligibleSalesPaise = itemDrafts.reduce((s, d) => s + d.so.subtotalPaise, 0);
+        const commissionPaise = itemDrafts.reduce((s, d) => s + d.so.commissionPaise, 0);
+        const refundAdjustmentsPaise = itemDrafts.reduce((s, d) => s + d.refundPaise, 0);
+        const netPayablePaise = itemDrafts.reduce((s, d) => s + d.netAmountPaise, 0);
+
+        const [settlement] = await db.settlementModel.create(
+          [
+            {
+              sellerId: sellerObjId,
+              settlementRef: generateFinanceRef('STL'),
+              periodStart,
+              periodEnd,
+              grossEligibleSalesPaise,
+              commissionPaise,
+              refundAdjustmentsPaise,
+              otherAdjustmentsPaise: 0,
+              netPayablePaise,
+              currency: 'INR',
+              status: 'ON_HOLD',
+            },
+          ],
+          { session: txSession },
+        );
+
+        await db.settlementItemModel.create(
+          itemDrafts.map((d) => ({
+            settlementId: settlement._id,
+            sellerOrderId: d.so._id,
+            eligibleAmountPaise: d.so.subtotalPaise,
+            commissionPaise: d.so.commissionPaise,
+            refundPaise: d.refundPaise,
+            adjustmentPaise: 0,
+            netAmountPaise: d.netAmountPaise,
+          })),
+          { session: txSession, ordered: true },
+        );
+
+        await db.auditModel.create(
+          [
+            {
+              actorUserId: new Types.ObjectId(adminUserId),
+              actorRole: 'ADMIN',
+              action: 'SETTLEMENT_CREATED',
+              resourceType: 'settlements',
+              resourceId: settlement._id.toString(),
+              outcome: 'SUCCESS',
+              metadata: { netPayablePaise, orderCount: itemDrafts.length },
+            },
+          ],
+          { session: txSession },
+        );
+
+        return settlement;
+      });
+    } catch (error) {
+      if (error && typeof error === 'object' && (error as { code?: number }).code === 11000) {
         throw new ConflictException({
           code: ERROR_CODES.DUPLICATE_RESOURCE,
-          message: 'All eligible seller orders in this period have already been settled.',
+          message: 'One or more seller orders have already been included in another settlement.',
         });
       }
-
-      const grossEligibleSalesPaise = eligible.reduce((s, o) => s + o.subtotalPaise, 0);
-      const commissionPaise = eligible.reduce((s, o) => s + o.commissionPaise, 0);
-      const netPayablePaise = eligible.reduce((s, o) => s + o.sellerPayablePaise, 0);
-
-      const [settlement] = await db.settlementModel.create(
-        [
-          {
-            sellerId: sellerObjId,
-            settlementRef: generateFinanceRef('STL'),
-            periodStart,
-            periodEnd,
-            grossEligibleSalesPaise,
-            commissionPaise,
-            refundAdjustmentsPaise: 0,
-            otherAdjustmentsPaise: 0,
-            netPayablePaise,
-            currency: 'INR',
-            status: 'ON_HOLD',
-          },
-        ],
-        { session: txSession },
-      );
-
-      await db.settlementItemModel.create(
-        eligible.map((so) => ({
-          settlementId: settlement._id,
-          sellerOrderId: so._id,
-          eligibleAmountPaise: so.subtotalPaise,
-          commissionPaise: so.commissionPaise,
-          refundPaise: 0,
-          adjustmentPaise: 0,
-          netAmountPaise: so.sellerPayablePaise,
-        })),
-        { session: txSession, ordered: true },
-      );
-
-      await db.auditModel.create(
-        [
-          {
-            actorUserId: new Types.ObjectId(adminUserId),
-            actorRole: 'ADMIN',
-            action: 'SETTLEMENT_CREATED',
-            resourceType: 'settlements',
-            resourceId: settlement._id.toString(),
-            outcome: 'SUCCESS',
-            metadata: { netPayablePaise, orderCount: eligible.length },
-          },
-        ],
-        { session: txSession },
-      );
-
-      return settlement;
-    });
+      throw error;
+    }
   }
 
   async postSettlementPayoutLedger(settlementId: string, txSession: ClientSession) {
@@ -725,12 +833,21 @@ export class FinanceService {
       .filter((o) => o.orderStatus !== 'DELIVERED')
       .reduce((s, o) => s + (o.sellerPayablePaise ?? 0), 0);
 
+    const sellerOrderIds = orders.map((o) => o._id);
+    const processedRefunds = sellerOrderIds.length
+      ? await db.refundModel
+          .find({ sellerOrderId: { $in: sellerOrderIds }, status: 'PROCESSED' })
+          .select('amountPaise')
+          .lean()
+      : [];
+    const refundAdjustmentsPaise = processedRefunds.reduce((s, r) => s + r.amountPaise, 0);
+
     return {
       sellerId,
       currency: 'INR',
       grossEligibleSalesPaise,
       commissionPaise,
-      refundAdjustmentsPaise: 0,
+      refundAdjustmentsPaise,
       payableBalancePaise,
       heldAmountPaise,
       settledAmountPaise,

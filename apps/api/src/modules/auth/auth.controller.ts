@@ -57,7 +57,12 @@ function setRefreshCookie(res: Response, portal: PortalContext, token: string | 
 }
 
 function clearRefreshCookie(res: Response, portal: PortalContext): void {
-  res.clearCookie(getRefreshCookieName(portal), { path: '/api/v1/auth' });
+  res.clearCookie(getRefreshCookieName(portal), {
+    httpOnly: true,
+    secure: process.env.AUTH_COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production',
+    sameSite: (process.env.AUTH_COOKIE_SAME_SITE as 'lax' | 'strict' | 'none') || 'lax',
+    path: '/api/v1/auth',
+  });
 }
 
 function parsePortalHeader(raw: string | string[] | undefined): PortalContext {

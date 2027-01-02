@@ -705,9 +705,17 @@ export class FinanceService {
 
         const itemDrafts = unsettled
           .map((so) => {
-            const refundPaise = refundBySo.get(so._id.toString()) ?? 0;
-            const netAmountPaise = Math.max(0, so.sellerPayablePaise - refundPaise);
-            return { so, refundPaise, netAmountPaise };
+            const grossRefundPaise = refundBySo.get(so._id.toString()) ?? 0;
+            // Deduct ONLY the seller's share of the refund (net of proportional commission reversal),
+            // matching the exact DEBIT posted to SELLER_PAYABLE in the double-entry ledger.
+            const orderBase = Math.max(1, so.subtotalPaise + so.shippingPaise - (so.allocatedDiscountPaise ?? 0));
+            const commissionReversalPaise = Math.min(
+              so.commissionPaise,
+              Math.floor((so.commissionPaise * grossRefundPaise) / orderBase),
+            );
+            const sellerRefundDebitPaise = Math.max(0, grossRefundPaise - commissionReversalPaise);
+            const netAmountPaise = Math.max(0, so.sellerPayablePaise - sellerRefundDebitPaise);
+            return { so, refundPaise: sellerRefundDebitPaise, netAmountPaise };
           })
           .filter((d) => d.netAmountPaise > 0);
 

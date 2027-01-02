@@ -538,7 +538,8 @@ describeLive('Batch F3 — Payments, Cancellations, Returns, Refunds, Settlement
     expect(ledgerCheck.imbalance).toBe(0);
     expect(ledgerCheck.txCount).toBe(2); // ORDER_CAPTURE + REFUND
 
-    // Settlement deducts processed refund (194,750 - 100,000 = 94,750) and prevents concurrent double-settlement
+    // Settlement deducts the SELLER'S share of the refund (95,000 = 100,000 - 5,000 commission reversal),
+    // matching the exact double-entry SELLER_PAYABLE ledger balance (194,750 - 95,000 = 99,750).
     const periodStart = new Date(Date.now() - 3_600_000).toISOString();
     const periodEnd = new Date(Date.now() + 3_600_000).toISOString();
     const stlResults = await Promise.allSettled([
@@ -550,8 +551,9 @@ describeLive('Batch F3 — Payments, Cancellations, Returns, Refunds, Settlement
     expect(stlOk.length).toBe(1);
     expect(stlFail.length).toBe(1);
     const createdStl = (stlOk[0] as PromiseFulfilledResult<{ netPayablePaise: number; refundAdjustmentsPaise: number }>).value;
-    expect(createdStl.refundAdjustmentsPaise).toBe(100000);
-    expect(createdStl.netPayablePaise).toBe(94750);
+    expect(createdStl.refundAdjustmentsPaise).toBe(95000);
+    expect(createdStl.netPayablePaise).toBe(99750);
+    expect(createdStl.netPayablePaise).toBe(summary.payableBalancePaise);
   }, 45000);
 
   it('prevents concurrent over-refund (100,000 paise balance vs two parallel 70,000 paise refunds)', async () => {

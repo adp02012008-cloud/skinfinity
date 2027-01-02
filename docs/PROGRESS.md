@@ -755,6 +755,30 @@
 - **Next**: Awaiting go-ahead for **Batch F — Group F4** (auth refresh concurrency, hosted HTTPS session restoration & cross-role RBAC matrix).
 
 
+## Phase 19.8B.5 — Batch F, Group F4 (Authentication, MFA Replay, Refresh Concurrency & F3 Settlement Fix)
+
+- **F3 5,000-Paise Settlement Bug Resolved (`apps/api/src/modules/finance/finance.service.ts`)**:
+  - **Root cause confirmed**: `createDraftSettlement` subtracted the **gross** buyer refund (`100,000` paise) from `sellerPayablePaise` (which is already net of commission: `194,750`), instead of the **seller's actual share** (`100,000 - 5,000` proportional commission reversal = **`95,000`** paise). This shorted the seller by **₹50.00 (5,000 paise)**.
+  - **Fixed & re-verified (`f3-financial-integrity.integration.spec.ts` 8/8 PASS)**: `refundAdjustmentsPaise = 95,000`, **`netPayablePaise = 99,750` paise === Ledger `SELLER_PAYABLE` balance (0 paise discrepancy)**.
+- **3 Real Auth/Security Defects Found & Fixed**:
+  1. `apps/api/src/modules/auth/services/auth.service.ts` (`rotateRefreshToken`): Replaced non-atomic `updateOne` (ignored `modifiedCount`) with atomic `findOneAndUpdate({ _id, status: 'ACTIVE' })` — under `5` concurrent refreshes with the same token, strictly **`1` succeeds and `4` are rejected**.
+  2. `apps/api/src/modules/auth/services/auth.service.ts` (`verifyAdminMfa`): Replaced non-atomic `mfaLastUsedStep` `updateOne` with conditional `findOneAndUpdate({ $lt: check.matchedStep })` — under `2` concurrent MFA verifications with the same valid 6-digit TOTP code, strictly **`1` succeeds and `1` is rejected**.
+  3. `apps/api/src/modules/auth/auth.controller.ts` (`clearRefreshCookie`): Matched `httpOnly`, `secure`, `sameSite`, and `path` attributes with `setRefreshCookie` so browsers reliably clear `SameSite=None; Secure` cookies on logout.
+- **Reproducible F4 Suite Committed (`apps/api/test/f4-auth-security.integration.spec.ts`) — `4/4` PASSED (`8.95s`)**:
+  - Real Argon2id login, zero `passwordHash`/`mfaSecretEncrypted` leakage, portal account-type isolation, tampered/malformed/mfa-challenge JWT rejection, suspended account blocking.
+  - Atomic single-winner refresh rotation (`5` parallel → `1` ok, `4` rejected), rotated-token replay revokes entire token family (`status: 'COMPROMISED'`), logout invalidates refresh immediately.
+  - Real Admin TOTP MFA encryption at rest (`mfaSecretEncrypted !== manualEntryKey`), enrollment, `mfaEnrollmentRequired: true` (`accessToken: ''`), invalid code rejection, atomic concurrent TOTP replay rejection (`2` parallel → `1` ok, `1` rejected).
+  - `@marketplace/api-client` single-flight refresh coordination: **`5`, `10`, and `20` concurrent `401`s → exactly `1` refresh call per burst**; auth bypass paths & `403` never trigger refresh.
+- **Hosted HTTPS Cross-Site Cookie Audit (`*.vercel.app` → `skinfinity-api-staging.onrender.com`)**:
+  - Root cause identified: frontends and API are on **different eTLD+1 sites** (`vercel.app` vs `onrender.com`). Browsers restricting third-party cookies (Safari ITP, Brave, Firefox ETP, Chrome incognito) block/partition `SameSite=None; Secure` cookies, and if `AUTH_COOKIE_SAME_SITE=none` is not set on Render, cookies default to `SameSite=Lax` and are never sent cross-site.
+  - Recommended ₹0 architecture improvement (not yet applied): Vercel same-origin rewrite proxy (`/api/v1/:path*` → Render) with `SameSite=Lax; HttpOnly; Secure`.
+  - Retained honestly as **`PARTIAL (F4)`** pending live hosted staging verification and dedicated `tests/e2e/auth-session-recovery.spec.ts`.
+- **Verification**: `f4-auth-security` **4/4**, `f3-financial-integrity` **8/8**, `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** unit tests), `pnpm audit --prod` **0 known vulnerabilities**.
+- **Staging & Budget Safety**: `skinfinity_staging` and `Demo Wireless Headphones` untouched; automatic physical orphan deletion remains **disabled**; **₹0** spend.
+- **Render Deploy Note**: Backend changes in `finance.service.ts`, `auth.service.ts`, `auth.controller.ts` — trigger **Manual Deploy → Deploy latest commit** on Render (`skinfinity-api-staging`).
+- **Next**: Awaiting go-ahead for **Batch F — Group F5** (background jobs, lease fencing, retries & notification concurrency).
+
+
 ## Phase 19.8B.5 — Batch F, Group F2 (Orders, Inventory Concurrency, Checkout Integrity & Reservation Recovery)
 
 - **Reproducible MongoDB-Backed Suite Committed**: `apps/api/test/f2-commerce-concurrency.integration.spec.ts` (strictly guards `conn.db?.databaseName === 'skinfinity_test'`, cleans up only its own fixtures in `finally`) — **14/14 PASSED** (`98.91s`).

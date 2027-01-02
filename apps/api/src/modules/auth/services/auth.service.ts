@@ -502,11 +502,26 @@ export class AuthService {
     if (dto.code && user.mfaSecretEncrypted) {
       const secret = this.cryptoService.decryptSecret(user.mfaSecretEncrypted, this.getMfaEncryptionKey());
       const check = this.totpService.verifyCode(secret, dto.code, user.mfaLastUsedStep);
-      if (!check.valid) {
+      if (!check.valid || check.matchedStep === undefined) {
         await this.auditService.record({ action: 'ADMIN_MFA_FAILED', actorUserId: user._id.toString(), outcome: 'FAILURE', requestId });
         throw new UnauthorizedException({ code: ERROR_CODES.UNAUTHENTICATED, message: 'Invalid authenticator code.' });
       }
-      await userModel.updateOne({ _id: user._id }, { $set: { mfaLastUsedStep: check.matchedStep } });
+      const claimed = await userModel.findOneAndUpdate(
+        {
+          _id: user._id,
+          $or: [
+            { mfaLastUsedStep: { $exists: false } },
+            { mfaLastUsedStep: null },
+            { mfaLastUsedStep: { $lt: check.matchedStep } },
+          ],
+        },
+        { $set: { mfaLastUsedStep: check.matchedStep } },
+        { new: true },
+      );
+      if (!claimed) {
+        await this.auditService.record({ action: 'ADMIN_MFA_FAILED', actorUserId: user._id.toString(), outcome: 'FAILURE', requestId });
+        throw new UnauthorizedException({ code: ERROR_CODES.UNAUTHENTICATED, message: 'Authenticator code already used.' });
+      }
     } else if (dto.recoveryCode) {
       const candidateHash = this.cryptoService.sha256Hex(dto.recoveryCode.trim().toUpperCase());
       const matchIndex = user.mfaRecoveryCodeHashes.findIndex((h) => this.cryptoService.safeEqualHex(h, candidateHash));
@@ -561,10 +576,14 @@ export class AuthService {
       throw new ForbiddenException({ code: ERROR_CODES.FORBIDDEN, message: 'Account is not active.' });
     }
 
-    await sessionModel.updateOne(
+    const claimed = await sessionModel.findOneAndUpdate(
       { _id: existing._id, status: 'ACTIVE' },
       { $set: { status: 'ROTATED', lastActivityAt: new Date() } },
+      { new: true },
     );
+    if (!claimed) {
+      throw new UnauthorizedException({ code: ERROR_CODES.UNAUTHENTICATED, message: 'Refresh token already rotated.' });
+    }
 
     return this.issueSession(
       user,

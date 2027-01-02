@@ -152,6 +152,7 @@ export function SellerLayout() {
               <button
                 type="button"
                 onClick={handleLogout}
+                aria-label="Logout"
                 className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 <LogOut className="h-3.5 w-3.5" />

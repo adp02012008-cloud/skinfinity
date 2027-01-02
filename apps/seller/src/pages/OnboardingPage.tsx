@@ -267,7 +267,7 @@ export function OnboardingPage() {
             disabled={idx > 0 && !user}
             onClick={() => setStep(idx)}
             className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 ${
-              idx === step ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
+              idx === step ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-700'
             }`}
           >
             {idx + 1}. {label}

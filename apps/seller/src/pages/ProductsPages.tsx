@@ -258,7 +258,7 @@ export function SellerProductsPage() {
                           {thumbUrl ? (
                             <img src={thumbUrl} alt={p.name} className="h-full w-full object-cover" loading="lazy" />
                           ) : (
-                            <div className="flex h-full items-center justify-center text-[10px] font-medium text-slate-400">
+                            <div className="flex h-full items-center justify-center text-[10px] font-medium text-slate-600">
                               {p.imageAssetIds?.length ?? 0} img
                             </div>
                           )}

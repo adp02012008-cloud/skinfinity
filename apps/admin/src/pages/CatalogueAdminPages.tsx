@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Badge, Button, Card, EmptyState, ErrorMessage, Input, Skeleton } from '@marketplace/ui';
+import { Badge, Button, Card, CopyableReference, EmptyState, ErrorMessage, Input, Skeleton } from '@marketplace/ui';
 import { formatPaiseToInr } from '@marketplace/utilities';
 import { apiClient, appConfig } from '../lib/api';
 import { useAdminAuthStore } from '../stores/authStore';
@@ -402,6 +402,7 @@ export function AdminProductDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold text-slate-900">{product.name}</h1>
             <Badge tone={productTone(product.approvalStatus)}>{product.approvalStatus}</Badge>
+            <CopyableReference label="Ref" value={(product as { referenceCode?: string | null }).referenceCode} />
           </div>
           <p className="text-xs text-slate-500">Slug: {product.slug}</p>
         </div>

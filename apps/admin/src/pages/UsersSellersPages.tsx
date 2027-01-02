@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Badge, Button, Card, EmptyState, Input, Skeleton } from '@marketplace/ui';
+import { Badge, Button, Card, CopyableReference, EmptyState, Input, Skeleton } from '@marketplace/ui';
 import { formatPaiseToInr } from '@marketplace/utilities';
 import { Download } from 'lucide-react';
 import { apiClient, appConfig } from '../lib/api';
@@ -32,6 +32,7 @@ interface SellerDetailsResponse {
     _id: string;
     storeName: string;
     businessName: string;
+    referenceCode?: string | null;
     businessType?: string;
     description?: string;
     contactEmail?: string;
@@ -338,7 +339,10 @@ export function AdminSellerDetailPage() {
           <Link to="/sellers/pending" className="text-sm font-medium text-indigo-600 hover:underline">
             ← Back to Sellers
           </Link>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">{seller.storeName}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+        <h1 className="mt-1 text-2xl font-bold text-slate-900">{seller.storeName}</h1>
+        <CopyableReference label="Ref" value={seller.referenceCode} />
+      </div>
           <p className="text-sm text-slate-600">{seller.businessName}</p>
         </div>
         <div className="flex gap-2">

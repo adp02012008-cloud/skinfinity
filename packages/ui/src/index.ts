@@ -28,3 +28,5 @@ export type {
   NotificationListProps,
   NotificationRowItem,
 } from './components/DesignPrimitives.js';
+export { CopyableReference } from './components/CopyableReference.js';
+export type { CopyableReferenceProps } from './components/CopyableReference.js';

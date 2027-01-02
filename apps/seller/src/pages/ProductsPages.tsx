@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Badge, Button, Card, EmptyState, ErrorMessage, Input, Skeleton } from '@marketplace/ui';
+import { Badge, Button, Card, CopyableReference, EmptyState, ErrorMessage, Input, Skeleton } from '@marketplace/ui';
 import { formatPaiseToInr } from '@marketplace/utilities';
 import {
   MAX_PRODUCT_IMAGES,
@@ -18,6 +18,7 @@ interface SellerProductRecord {
   description?: string;
   shortDescription?: string;
   slug: string;
+  referenceCode?: string | null;
   categoryId?: string;
   categoryName?: string;
   brandId?: string | null;
@@ -575,6 +576,7 @@ export function EditProductPage() {
               {isApproved ? 'Manage Product' : isPending ? 'Product Under Review' : 'Edit Product Workspace'}
             </h1>
             <Badge tone={statusBadgeTone(product.approvalStatus)}>{product.approvalStatus}</Badge>
+            <CopyableReference label="Ref" value={product.referenceCode} />
           </div>
           <p className="text-sm text-slate-600">
             {isApproved
@@ -1076,7 +1078,10 @@ function ApprovedCommercialCard({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold text-slate-900">{vLabel}</p>
-                  <p className="font-mono text-xs text-slate-600">SKU: {l.sellerSku} · Return: {l.returnWindowDays} days</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <CopyableReference label="SKU" value={l.sellerSku} />
+                    <span className="text-xs text-slate-600">Return: {l.returnWindowDays} days</span>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge tone={statusBadgeTone(l.listingStatus)}>{l.listingStatus}</Badge>

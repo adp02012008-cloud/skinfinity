@@ -235,3 +235,9 @@ Keep the existing 4-collection architecture (`Product` → `ProductVariant` → 
 - **E2E regression status**: **8/8 suites passed (22/22 tests, 0 failed, 0 skipped, 0 Axe violations)** against live NestJS API & `skinfinity_test`.
 - **Classification honesty**: Core discovery, onboarding, product/variant/revision lifecycle, inventory, orders, shipments, returns, sandbox payment, support threads, canonical notifications, and Admin TOTP MFA flows are **FUNCTIONALLY VERIFIED** via real browser E2E. Stress/fault-injection concurrency items remain **IMPLEMENTED — VERIFICATION PENDING** (Batch F / Phase 19.9). `AUD-022`, `AUD-023`, live payments/refunds/payouts, background push, and physical Android testing (Batch G) remain **INTENTIONALLY DEFERRED**.
 - Confirmed `Demo Wireless Headphones` remains untouched in `skinfinity_staging`.
+
+
+### Phase 19.8B.5 — Batch E Storage Cleanup Status
+- `StorageService.isAssetReferenced` hardened with nested `product_revisions` variant image arrays and `credit_notes.documentAssetId`.
+- `cleanupUnreferencedUploads` enforces 7-day retention, 50-item batch cap, `dryRun: true` default, fail-closed reference checks, and exclusive atomic `DELETION_PENDING` claim with rollback.
+- Read-only `skinfinity_staging` assessment: `11` active assets (`724,372` bytes), `3` protected seller documents, `8` within 7-day retention, `0` eligible orphan candidates, `0` deletions.

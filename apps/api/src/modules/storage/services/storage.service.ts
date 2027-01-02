@@ -270,12 +270,15 @@ export class StorageService {
             $or: [
               { 'proposedChanges.imageAssetIds': { $in: [assetId, assetStr] } },
               { 'baseSnapshot.imageAssetIds': { $in: [assetId, assetStr] } },
+              { 'proposedChanges.variants.imageAssetIds': { $in: [assetId, assetStr] } },
+              { 'baseSnapshot.variants.imageAssetIds': { $in: [assetId, assetStr] } },
             ],
           },
         },
         { name: 'brands', filter: { logoAssetId: assetId } },
         { name: 'categories', filter: { imageAssetId: assetId } },
         { name: 'invoices', filter: { documentAssetId: assetId } },
+        { name: 'credit_notes', filter: { documentAssetId: assetId } },
         { name: 'disputes', filter: { evidenceAssetIds: assetId } },
         { name: 'returns', filter: { evidenceAssetIds: assetId } },
         { name: 'reviews', filter: { imageAssetIds: assetId } },
@@ -344,46 +347,109 @@ export class StorageService {
     olderThanHours: number;
     scanned: number;
     skippedReferenced: number;
+    protectedAssets: number;
+    withinRetention: number;
+    inspectionErrors: number;
     candidates: string[];
+    estimatedRecoverableBytes: number;
     deletedCount: number;
+    deletedBytes: number;
   }> {
     const fileAssetModel = this.requireModel();
-    const olderThanHours = Math.max(1, options?.olderThanHours ?? 24);
+    // Conservative defaults: 7 days retention, bounded 50-item batch, dry-run ENABLED (physical deletion OFF)
+    const olderThanHours = Math.max(1, options?.olderThanHours ?? 168);
     const dryRun = options?.dryRun ?? true;
-    const limit = Math.min(Math.max(1, options?.limit ?? 100), 500);
+    const limit = Math.min(Math.max(1, options?.limit ?? 50), 200);
     const cutoff = new Date(Date.now() - olderThanHours * 60 * 60 * 1000);
 
-    const assets = await fileAssetModel
-      .find({
+    const [protectedAssets, withinRetention, assets] = await Promise.all([
+      fileAssetModel.countDocuments({
+        status: { $in: ['READY', 'FAILED'] },
+        category: { $nin: ['PRODUCT_IMAGE', 'PRODUCT_VARIANT_IMAGE'] },
+      }),
+      fileAssetModel.countDocuments({
         status: { $in: ['READY', 'FAILED'] },
         category: { $in: ['PRODUCT_IMAGE', 'PRODUCT_VARIANT_IMAGE'] },
-        createdAt: { $lt: cutoff },
-      })
-      .select('_id gridfsFileId status')
-      .limit(limit);
+        createdAt: { $gte: cutoff },
+      }),
+      fileAssetModel
+        .find({
+          status: { $in: ['READY', 'FAILED'] },
+          category: { $in: ['PRODUCT_IMAGE', 'PRODUCT_VARIANT_IMAGE'] },
+          createdAt: { $lt: cutoff },
+        })
+        .select('_id gridfsFileId status storedSize category')
+        .sort({ createdAt: 1 })
+        .limit(limit),
+    ]);
 
     let skippedReferenced = 0;
+    let inspectionErrors = 0;
     const candidates: string[] = [];
+    let estimatedRecoverableBytes = 0;
     let deletedCount = 0;
+    let deletedBytes = 0;
 
     for (const asset of assets) {
-      const refCollection = await this.isAssetReferenced(asset._id);
+      let refCollection: string | null = null;
+      try {
+        refCollection = await this.isAssetReferenced(asset._id);
+      } catch (err) {
+        // Fail closed: never delete when reference inspection fails
+        inspectionErrors += 1;
+        this.logger.warn(`Orphan reference check failed for ${asset._id.toString()}: ${(err as Error).message}`);
+        continue;
+      }
+
       if (refCollection) {
         skippedReferenced += 1;
         continue;
       }
+
+      const sizeBytes = typeof asset.storedSize === 'number' && asset.storedSize > 0 ? asset.storedSize : 0;
       candidates.push(asset._id.toString());
+      estimatedRecoverableBytes += sizeBytes;
+
       if (!dryRun) {
-        if (asset.gridfsFileId) {
-          await this.gridFsProvider.deleteFile(asset.gridfsFileId.toString()).catch((err) => {
-            this.logger.warn(`GridFS orphan cleanup warning: ${(err as Error).message}`);
-          });
-        }
-        await fileAssetModel.updateOne(
-          { _id: asset._id },
-          { $set: { status: 'DELETED', deletedAt: new Date() } },
+        // Exclusive atomic claim prevents concurrent workers from double-deleting the same asset
+        const previousStatus = asset.status;
+        const claimed = await fileAssetModel.findOneAndUpdate(
+          { _id: asset._id, status: { $in: ['READY', 'FAILED'] } },
+          { $set: { status: 'DELETION_PENDING' } },
+          { new: true },
         );
-        deletedCount += 1;
+        if (!claimed) continue;
+
+        // Re-verify reference after acquiring exclusive claim
+        let postClaimRef: string | null = null;
+        try {
+          postClaimRef = await this.isAssetReferenced(asset._id);
+        } catch (err) {
+          inspectionErrors += 1;
+          await fileAssetModel.updateOne({ _id: asset._id, status: 'DELETION_PENDING' }, { $set: { status: previousStatus } });
+          this.logger.warn(`Post-claim reference check failed for ${asset._id.toString()}: ${(err as Error).message}`);
+          continue;
+        }
+        if (postClaimRef) {
+          skippedReferenced += 1;
+          await fileAssetModel.updateOne({ _id: asset._id, status: 'DELETION_PENDING' }, { $set: { status: previousStatus } });
+          continue;
+        }
+
+        try {
+          if (asset.gridfsFileId) {
+            await this.gridFsProvider.deleteFile(asset.gridfsFileId.toString());
+          }
+          await fileAssetModel.updateOne(
+            { _id: asset._id, status: 'DELETION_PENDING' },
+            { $set: { status: 'DELETED', deletedAt: new Date() } },
+          );
+          deletedCount += 1;
+          deletedBytes += sizeBytes;
+        } catch (err) {
+          this.logger.warn(`GridFS orphan cleanup failed for ${asset._id.toString()}: ${(err as Error).message}`);
+          await fileAssetModel.updateOne({ _id: asset._id, status: 'DELETION_PENDING' }, { $set: { status: previousStatus } });
+        }
       }
     }
 
@@ -392,8 +458,13 @@ export class StorageService {
       olderThanHours,
       scanned: assets.length,
       skippedReferenced,
+      protectedAssets,
+      withinRetention,
+      inspectionErrors,
       candidates,
+      estimatedRecoverableBytes,
       deletedCount,
+      deletedBytes,
     };
   }
 

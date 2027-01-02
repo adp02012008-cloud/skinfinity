@@ -108,14 +108,18 @@ describe('Phase 6 file validation & Sharp image processing', () => {
     const orphanId = new Types.ObjectId();
     const orphanGridFsId = new Types.ObjectId();
     const fileAssetModel = {
+      countDocuments: jest.fn().mockResolvedValue(0),
       find: jest.fn().mockReturnValue({
         select: () => ({
-          limit: async () => [
-            { _id: referencedId, gridfsFileId: new Types.ObjectId(), status: 'READY' },
-            { _id: orphanId, gridfsFileId: orphanGridFsId, status: 'READY' },
-          ],
+          sort: () => ({
+            limit: async () => [
+              { _id: referencedId, gridfsFileId: new Types.ObjectId(), status: 'READY', storedSize: 100 },
+              { _id: orphanId, gridfsFileId: orphanGridFsId, status: 'READY', storedSize: 200 },
+            ],
+          }),
         }),
       }),
+      findOneAndUpdate: jest.fn().mockResolvedValue({ _id: orphanId, status: 'DELETION_PENDING' }),
       updateOne: jest.fn().mockResolvedValue({}),
     };
     const productModel = {

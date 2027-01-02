@@ -688,3 +688,23 @@
   - Android background push notifications (in-app notifications used for staging).
   - Physical Android device testing (Batch G) & Google Play Console publication (Phase 20).
 - **Staging & Budget Safety**: `Demo Wireless Headphones` untouched in `skinfinity_staging`; **₹0** budget spend; Render backend (`skinfinity-api-staging`, `autoDeploy: false`) requires **Manual Deploy → Deploy latest commit**.
+
+
+## Phase 19.8B.5 — Batch E Safe Automatic Orphan File Cleanup & Storage Management
+
+- **Real Safety Defects Found & Fixed (`apps/api/src/modules/storage/services/storage.service.ts`)**:
+  - `isAssetReferenced()`: Added nested variant revision image checks (`proposedChanges.variants.imageAssetIds`, `baseSnapshot.variants.imageAssetIds`) and `credit_notes.documentAssetId` alongside all 14 previously protected collections (`products`, `product_variants`, `product_revisions`, `brands`, `categories`, `invoices`, `disputes`, `returns`, `reviews`, `shipment_events`, `shipments`, `support_messages`, `users`, `promotions`, `sellers`, `seller_documents`).
+  - `cleanupUnreferencedUploads()`: Changed conservative defaults to **`olderThanHours = 168` (7 days)**, **`limit = 50`**, and **`dryRun = true` (automatic physical deletion remains OFF)**. Added **fail-closed** reference inspection error handling (`inspectionErrors`), **exclusive atomic `DELETION_PENDING` claim** (`findOneAndUpdate`) + post-claim reference re-verification + rollback on error, and detailed metrics (`protectedAssets`, `withinRetention`, `inspectionErrors`, `estimatedRecoverableBytes`, `deletedBytes`).
+  - Updated unit test mock in `apps/api/src/modules/storage/storage.spec.ts` (`countDocuments`, `sort`, `findOneAndUpdate`).
+- **MongoDB-Backed Safety Tests (`skinfinity_test`, isolated & cleaned in `finally`)**:
+  - **13/13 assertions TRUE**: `DRY_RUN_DETECTS_ORPHAN`, `DRY_RUN_PRESERVES_ALL_REFS_AND_KYC` (products, nested proposed/base variant revision images, banners, support attachments, return evidence, `SELLER_DOCUMENT`), `DRY_RUN_ZERO_PHYSICAL_DELETE`, `DRY_RUN_INSPECTION_ERRORS: 0`, `CONCURRENT_SINGLE_DELETE` (2 concurrent workers raced → exactly 1 deleted), `ORPHAN_MARKED_DELETED`, `ORPHAN_GRIDFS_REMOVED`, `ORPHAN_CHUNKS_REMOVED`, `UNRELATED_GRIDFS_PRESERVED`, `REPEAT_IDEMPOTENT_ZERO_DELETED`.
+- **Read-Only Staging Assessment (`skinfinity_staging`, ZERO writes / ZERO deletes)**:
+  - `totalActiveAssets`: **11** (`724,372` bytes)
+  - `protectedAssets`: **3** (seller verification documents — excluded from generic cleanup)
+  - `withinRetention`: **8** (all product/variant images < 7 days old)
+  - `candidates`: **[]** (`0` eligible orphans)
+  - `estimatedRecoverableBytes`: **0**
+  - `inspectionErrors`: **0**
+  - `deletedCount`: **0** (automatic physical deletion remains **disabled**).
+- **Verification**: `pnpm build` **9/9** (`@marketplace/api` compiled cleanly), `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**.
+- **Preserved Constraints**: `Demo Wireless Headphones` untouched in `skinfinity_staging`; zero staging files deleted; ₹0 budget spend; no Redis/BullMQ/external storage.

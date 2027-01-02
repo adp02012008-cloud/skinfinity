@@ -779,6 +779,27 @@
 - **Next**: Awaiting go-ahead for **Batch F — Group F5** (background jobs, lease fencing, retries & notification concurrency).
 
 
+## Phase 19.8B.5 — Batch F, Group F5 (Background Jobs, Leases, Fencing, Outbox & Notifications)
+
+- **Reproducible F5 Suite Committed (`apps/api/test/f5-jobs-notifications.integration.spec.ts`) — `5/5` PASSED (`22.17s`, `skinfinity_test`)**:
+  - Allowlist enforcement (`ALLOWED_JOB_TYPES`, 10 registered types) rejects arbitrary job types; **`10` parallel identical `enqueueJob` calls → strictly `1` persisted job document**.
+  - Exclusive job claiming: **`5` competing workers simultaneously → strictly `1` claims target job**.
+  - Lease expiration & stale worker fencing: Worker A's expired lease (`-15s`) recovered by Worker B with a new `leaseToken`; stale Worker A **rejected on `renewLease`, `completeJob`, AND `failJob`** (`false`/`false`/`null`).
+  - Retry backoff & dead-letter management: Attempt 1 → `RETRY_SCHEDULED`; Attempt 2 (`maxAttempts: 2`) → `DEAD_LETTER`; `cancelJob` on `DEAD_LETTER` rejected; `retryDeadLetterJob` resets to `PENDING` (`attempts: 0`) and records `JOB_RETRY_REQUESTED` audit log.
+  - Outbox → deduplicated job (`outbox:<id>:<jobType>`), notification recipient isolation (cross-user `markNotificationRead` rejected), **`5` concurrent `markNotificationRead` calls idempotent**, `markAllNotificationsRead` scoped strictly to caller.
+- **Implemented Job-Type Inventory (`ALLOWED_JOB_TYPES`)**: `EXPIRE_INVENTORY_RESERVATION`, `EXPIRE_CHECKOUT_SESSION`, `RECONCILE_PAYMENT`, `RECONCILE_REFUND`, `EVALUATE_SETTLEMENT_ELIGIBILITY`, `CHECK_OVERDUE_SHIPMENT`, `CHECK_RETURN_DEADLINES`, `PROCESS_NOTIFICATION`, `MONITOR_STORAGE_USAGE`, `CHECK_FINANCIAL_CONSISTENCY`.
+- **Honest Limitations & Retained Pending Items**:
+  - Marked **`PARTIAL (F5 core PASS)`** in `docs/BATCH_F_VERIFICATION.md`.
+  - Actual OS process-termination crash recovery during job execution remains pending (lease-expiry + fencing verified via persisted MongoDB state).
+  - `processNextOutboxEvent` does not yet check `matchedCount` when marking outbox `PROCESSED` after fencing.
+  - `LOW_STOCK` deduplication uses `findOne({ isRead: false })` before `create` (safe sequentially, theoretically raceable under concurrent drops).
+  - Render Free instance sleeps when idle — recurring background jobs are not guaranteed to execute continuously without an external free wake/worker trigger.
+  - Automatic physical orphan-file deletion remains **disabled** (`dryRun: true`). Android background push notifications remain deferred (in-app notifications active).
+- **Verification**: `f5-jobs-notifications` **5/5**, `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** unit tests), `pnpm audit --prod` **0 known vulnerabilities**.
+- **Staging & Budget Safety**: `skinfinity_staging` and `Demo Wireless Headphones` untouched; zero backend source edits in F5 (no new Render deploy required for F5 alone beyond `06a310e`); **₹0** spend.
+- **Next**: Awaiting go-ahead for **Batch F — Group F6** (consolidated regression & final Batch F closure).
+
+
 ## Phase 19.8B.5 — Batch F, Group F2 (Orders, Inventory Concurrency, Checkout Integrity & Reservation Recovery)
 
 - **Reproducible MongoDB-Backed Suite Committed**: `apps/api/test/f2-commerce-concurrency.integration.spec.ts` (strictly guards `conn.db?.databaseName === 'skinfinity_test'`, cleans up only its own fixtures in `finally`) — **14/14 PASSED** (`98.91s`).

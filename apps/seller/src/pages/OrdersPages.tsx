@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { Badge, Button, Card, Input } from '@marketplace/ui';
+import { Badge, Button, Card, CopyableReference, Input } from '@marketplace/ui';
 import type { SellerOrder } from '@marketplace/shared-types';
 import { apiClient } from '../lib/api';
 import { useSellerAuthStore } from '../stores/authStore';
@@ -59,7 +59,7 @@ export function SellerOrdersPage({ statusFilter }: { statusFilter?: string }) {
             <tbody className="divide-y divide-slate-100">
               {data.items.map((so) => (
                 <tr key={so.id}>
-                  <td className="px-4 py-3 font-medium text-slate-900">{so.sellerOrderNumber}</td>
+                  <td className="px-4 py-3 font-medium text-slate-900"><CopyableReference value={so.sellerOrderNumber} /></td>
                   <td className="px-4 py-3 text-slate-600">{so.itemSnapshots.length} line(s)</td>
                   <td className="px-4 py-3 font-medium text-slate-900">{formatInr(so.sellerPayablePaise ?? so.subtotalPaise)}</td>
                   <td className="px-4 py-3"><Badge tone={so.orderStatus === 'CANCELLED' ? 'danger' : 'neutral'}>{so.orderStatus}</Badge></td>
@@ -109,7 +109,10 @@ export function SellerOrderDetailPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">{order.sellerOrderNumber}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900">{order.sellerOrderNumber}</h1>
+            <CopyableReference label="Order" value={order.sellerOrderNumber} />
+          </div>
           <p className="text-xs text-slate-500">Placed {new Date(order.createdAt).toLocaleString()}</p>
         </div>
         <Badge tone={order.orderStatus === 'CANCELLED' ? 'danger' : 'success'}>{order.orderStatus}</Badge>
@@ -125,7 +128,10 @@ export function SellerOrderDetailPage() {
               <div key={item.listingId} className="flex justify-between py-2">
                 <div>
                   <p className="font-medium text-slate-900">{item.productTitle}</p>
-                  <p className="text-xs text-slate-500">SKU: {item.sellerSku || '—'} · Qty {item.quantity}</p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <CopyableReference label="SKU" value={item.sellerSku} />
+                    <span>Qty {item.quantity}</span>
+                  </div>
                 </div>
                 <span className="font-medium">{formatInr(item.lineSubtotalPaise)}</span>
               </div>
@@ -148,6 +154,11 @@ export function SellerOrderDetailPage() {
             <Button className="w-full" disabled={actionMutation.isPending} onClick={() => actionMutation.mutate({ action: 'pack' })}>
               Start Packing
             </Button>
+          )}
+          {['ACCEPTED', 'PACKING', 'PACKED'].includes(order.orderStatus) && (
+            <Link to="/shipments" className="block">
+              <Button variant="outline" className="w-full">Prepare Shipment</Button>
+            </Link>
           )}
           {['CONFIRMED', 'ACCEPTED'].includes(order.orderStatus) && (
             <div className="space-y-2 border-t border-slate-100 pt-3">

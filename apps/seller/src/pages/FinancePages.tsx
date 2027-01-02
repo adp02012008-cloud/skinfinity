@@ -117,7 +117,7 @@ export function SellerSettlementsPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-slate-900">Settlements</h1>
-        <Badge tone="warning">No Real Payouts in Phase 11</Badge>
+        <Badge tone="warning">Sandbox — Live Payouts Disabled</Badge>
       </div>
 
       {data.length === 0 ? (

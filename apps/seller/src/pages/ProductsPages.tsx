@@ -1745,7 +1745,11 @@ export function SellerInventoryPage() {
   const accessToken = useSellerAuthStore((s) => s.accessToken);
   const qc = useQueryClient();
   const [reason, setReason] = useState('Manual stock adjustment');
+  const [search, setSearch] = useState('');
+  const [stockFilter, setStockFilter] = useState<'ALL' | 'LOW' | 'OOS' | 'IN'>('ALL');
+  const [customDelta, setCustomDelta] = useState<Record<string, string>>({});
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [okMsg, setOkMsg] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['seller', 'inventory'],
@@ -1757,12 +1761,25 @@ export function SellerInventoryPage() {
       apiClient.post(`/seller/inventory/${id}/adjust`, { delta, reason: reason.trim() || 'Manual stock adjustment' }, accessToken ?? undefined),
     onSuccess: () => {
       setErrMsg(null);
+      setOkMsg('Stock updated and movement recorded.');
       void qc.invalidateQueries({ queryKey: ['seller', 'inventory'] });
     },
-    onError: (e) => setErrMsg(e instanceof Error ? e.message : 'Unable to adjust stock.'),
+    onError: (e) => {
+      setOkMsg(null);
+      setErrMsg(e instanceof Error ? e.message : 'Unable to adjust stock.');
+    },
   });
 
-  const items = data?.data ?? [];
+  const rawItems = data?.data ?? [];
+  const items = rawItems.filter((i) => {
+    const q = search.trim().toLowerCase();
+    const matchesQuery = !q || i.productName.toLowerCase().includes(q) || i.sellerSku.toLowerCase().includes(q);
+    if (!matchesQuery) return false;
+    if (stockFilter === 'OOS') return i.availableQuantity === 0;
+    if (stockFilter === 'LOW') return i.availableQuantity > 0 && i.availableQuantity <= i.safetyStock;
+    if (stockFilter === 'IN') return i.availableQuantity > i.safetyStock;
+    return true;
+  });
 
   return (
     <div className="space-y-6">
@@ -1774,15 +1791,42 @@ export function SellerInventoryPage() {
         <Input label="Adjustment Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          placeholder="Search inventory by name or SKU..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="max-w-xs"
+        />
+        <select
+          aria-label="Filter inventory by availability"
+          value={stockFilter}
+          onChange={(e) => setStockFilter(e.target.value as 'ALL' | 'LOW' | 'OOS' | 'IN')}
+          className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+        >
+          <option value="ALL">All Availability</option>
+          <option value="LOW">Low Stock</option>
+          <option value="OOS">Out of Stock</option>
+          <option value="IN">In Stock</option>
+        </select>
+        {search || stockFilter !== 'ALL' ? (
+          <Button size="sm" variant="outline" onClick={() => { setSearch(''); setStockFilter('ALL'); }}>Clear</Button>
+        ) : null}
+      </div>
+
       {errMsg ? <ErrorMessage message={errMsg} /> : null}
+      {okMsg ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{okMsg}</div> : null}
 
       {isLoading ? (
         <Skeleton className="h-32 w-full" />
       ) : items.length === 0 ? (
-        <EmptyState title="No inventory records" description="Inventory records are created automatically when you add a product or listing." />
+        <EmptyState
+          title={rawItems.length === 0 ? 'No inventory records' : 'No matching inventory items'}
+          description={rawItems.length === 0 ? 'Inventory records are created automatically when you add a product or listing.' : 'Try clearing your search or availability filter.'}
+        />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[780px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Product / Variant</th>
@@ -1798,6 +1842,7 @@ export function SellerInventoryPage() {
               {items.map((i) => {
                 const isOos = i.availableQuantity === 0;
                 const isLow = i.availableQuantity > 0 && i.availableQuantity <= i.safetyStock;
+                const deltaVal = customDelta[i.id] ?? '';
                 return (
                   <tr key={i.id}>
                     <td className="px-4 py-3">
@@ -1813,10 +1858,33 @@ export function SellerInventoryPage() {
                         {isOos ? 'OUT_OF_STOCK' : isLow ? 'LOW_STOCK' : 'IN_STOCK'}
                       </Badge>
                     </td>
-                    <td className="flex justify-end gap-1.5 px-4 py-3">
-                      <Button size="sm" variant="outline" onClick={() => adjust.mutate({ id: i.id, delta: 1 })}>+1</Button>
-                      <Button size="sm" variant="outline" onClick={() => adjust.mutate({ id: i.id, delta: 10 })}>+10</Button>
-                      <Button size="sm" variant="outline" disabled={i.availableQuantity < 1} onClick={() => adjust.mutate({ id: i.id, delta: -1 })}>−1</Button>
+                    <td className="flex flex-wrap items-center justify-end gap-1.5 px-4 py-3">
+                      <Button size="sm" variant="outline" disabled={adjust.isPending} onClick={() => adjust.mutate({ id: i.id, delta: 1 })}>+1</Button>
+                      <Button size="sm" variant="outline" disabled={adjust.isPending} onClick={() => adjust.mutate({ id: i.id, delta: 10 })}>+10</Button>
+                      <Button size="sm" variant="outline" disabled={adjust.isPending || i.availableQuantity < 1} onClick={() => adjust.mutate({ id: i.id, delta: -1 })}>−1</Button>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        aria-label={`Custom quantity adjustment for ${i.productName}`}
+                        placeholder="±qty"
+                        value={deltaVal}
+                        onChange={(e) => setCustomDelta((prev) => ({ ...prev, [i.id]: e.target.value }))}
+                        className="h-8 w-16 rounded border border-slate-300 px-1.5 text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={adjust.isPending || !deltaVal || Number(deltaVal) === 0}
+                        onClick={() => {
+                          const d = Math.trunc(Number(deltaVal));
+                          if (d !== 0) {
+                            adjust.mutate({ id: i.id, delta: d });
+                            setCustomDelta((prev) => ({ ...prev, [i.id]: '' }));
+                          }
+                        }}
+                      >
+                        Apply
+                      </Button>
                     </td>
                   </tr>
                 );

@@ -221,7 +221,7 @@ export function AdminMarketingBannersPage() {
                   <div>
                     <h3 className="font-semibold text-slate-900">{b.name}</h3>
                     {b.description ? <p className="text-xs text-slate-600">{b.description}</p> : null}
-                    <p className="mt-1 text-[11px] text-slate-500">
+                    <p className="mt-1 text-[11px] text-slate-600">
                       {new Date(b.startsAt).toLocaleDateString()} – {new Date(b.endsAt).toLocaleDateString()} · Order: {b.displayOrder ?? 0}
                     </p>
                   </div>

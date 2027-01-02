@@ -623,3 +623,19 @@
   - Verified live: multi-seller cart (`D5 Alpha` + `D5 Beta`, `25% off`), auto-selected default address (`600001`), unserviceable address (`110001`) blocked with `Place Order` disabled, split parent + 2 seller orders (`₹1,690.00`), sandbox failure → retry success, MongoDB `paymentStatus === 'CAPTURED'` & `soCount === 2`, **Buy Now** preserves existing cart, Order History/Detail, Tracking timeline, auto-associated Support ticket + conversation reply, and cross-buyer order isolation (`403`/`404`).
 - **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**, Buyer Android debug APK rebuilt (`BUILD SUCCESSFUL in 12s`).
 - **Remaining Honesty Notes**: Physical Android device testing remains under Batch G; `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Live payments, refunds, and payouts remain disabled. Budget spend: **₹0**.
+
+
+## Phase 19.8B.5 — Sub-batch D6 Admin Portal Review, Catalogue, Marketing, Finance & Operations Simplification
+
+- **Real Gaps Found & Fixed (`apps/admin/src/`)**:
+  - `layouts/AdminLayout.tsx`: Added missing sidebar navigation links for **Support** (`/support`), **Reconciliation** (`/finance/reconciliation`), and **Dead-Letter Jobs** (`/system/dead-letter`) — all three routes existed in `router.tsx` but were unreachable from the sidebar.
+  - `pages/ReturnsSupportPages.tsx` (`AdminSupportPage`): Replaced read-only ticket list with full thread management (`GET/POST /admin/support/tickets/:id/messages`, `/internal-notes`, `/resolve`), clearly distinguishing `CUSTOMER VISIBLE` replies from `INTERNAL NOTE` admin notes; added `CopyableReference` for return, ticket, and dispute references.
+  - `pages/ReportsPage.tsx`: Added CSV formula-injection protection (`sanitizeCsvCell` prefixes `=`, `+`, `-`, `@`, `\t`, `\r` with `'`).
+  - `pages/MarketingBannersPage.tsx`: Raised banner date metadata contrast (`text-slate-500` → `text-slate-600`).
+- **Authenticated Browser E2E Verification (`tests/e2e/admin-operations-ux.spec.ts`, `skinfinity_test`)**:
+  - **`3 passed (22.9s)`**, **0 failed**, **0 skipped**, **0 Axe violations** (desktop + `390×844` mobile).
+  - Authenticated with **real Argon2id + real AES-256-GCM TOTP MFA** (verified replay-guard rejection of reused 30s TOTP code).
+  - Screenshots saved in `test-results/admin-d6-ux/` (`dashboard-desktop.png`, `sellers-pending.png`, `marketing-banners.png`, `support-admin.png`, `reports-desktop.png`, `dead-letter.png`, `admin-mobile.png`).
+  - Verified live: Dashboard metrics & direct link to Pending Sellers, Seller list & details, Marketing & Banners CMS create/LIVE/Disable lifecycle, Support thread (public reply + hidden internal note verified strictly excluded from Buyer API response + Resolve), Reports CSV snapshot export, Financial Reconciliation, and Dead-Letter Jobs UI.
+- **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**. Admin Portal remains web-only (no APK required).
+- **Remaining Honesty Notes**: Physical Android device testing (Buyer & Seller) remains under Batch G; `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Live payments, refunds, and payouts remain disabled. Budget spend: **₹0**.

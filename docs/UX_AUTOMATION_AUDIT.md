@@ -97,3 +97,10 @@ Verified read-only on `skinfinity_staging` (zero records modified):
 - Fixed defensive null-coalescing in `CommerceService.resolveSellerServiceability` (`r.pinCodes ?? []`, `r.states ?? []`).
 - Switched **Buy Now** to isolated `/checkout?buyNowListingId=...&qty=...` preserving existing cart; added Cart MRP/% off badges, Order Detail **Track Shipments** & **Need Help?** links, `CopyableReference` on Order Confirmation/Tracking/Returns/Support, and Buyer Support category/order picker + conversation thread.
 - Executed `tests/e2e/buyer-checkout-orders-ux.spec.ts`: **3 passed (29.0s)**, 0 failed, 0 skipped, 0 Axe violations (desktop + `390×844` mobile).
+
+
+### Sub-batch D6 Closure Update (Verified via Real Browser E2E)
+- Added missing Admin sidebar links for **Support** (`/support`), **Reconciliation** (`/finance/reconciliation`), and **Dead-Letter Jobs** (`/system/dead-letter`).
+- Upgraded `AdminSupportPage` with full conversation thread management, `CUSTOMER VISIBLE` reply composer, `INTERNAL NOTE` composer (verified hidden from Buyer API), and ticket resolution; added `CopyableReference` for return/ticket/dispute references.
+- Hardened CSV exports in `AdminReportsPage` against spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
+- Executed `tests/e2e/admin-operations-ux.spec.ts`: **3 passed (22.9s)**, 0 failed, 0 skipped, 0 Axe violations (desktop + `390×844` mobile), using real TOTP MFA.

@@ -53,6 +53,7 @@ const sections = [
       { to: '/orders', label: 'Orders', icon: ShoppingBag },
       { to: '/delivery', label: 'Delivery', icon: Truck },
       { to: '/returns', label: 'Returns & Refunds', icon: RotateCcw },
+      { to: '/support', label: 'Support', icon: Bell },
     ],
   },
   {
@@ -61,6 +62,7 @@ const sections = [
       { to: '/finance/commissions', label: 'Commission Rules', icon: Landmark },
       { to: '/finance/payments', label: 'Payments', icon: CreditCard },
       { to: '/finance/settlements', label: 'Settlements', icon: Landmark },
+      { to: '/finance/reconciliation', label: 'Reconciliation', icon: Landmark },
       { to: '/marketing/banners', label: 'Marketing', icon: Megaphone },
       { to: '/reports', label: 'Reports', icon: BarChart3 },
     ],
@@ -71,6 +73,7 @@ const sections = [
       { to: '/storage', label: 'Storage', icon: HardDrive },
       { to: '/administrators', label: 'Administrators', icon: ShieldCheck },
       { to: '/audit-logs', label: 'Audit Logs', icon: FileSearch },
+      { to: '/system/dead-letter', label: 'Dead-Letter Jobs', icon: Boxes },
       { to: '/notifications', label: 'Notifications', icon: Bell },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],

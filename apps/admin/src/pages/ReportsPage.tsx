@@ -59,7 +59,11 @@ export function AdminReportsPage() {
       ['Failed Payments', String(f?.failedCount ?? 0)],
       ['Pending Payments', String(f?.pendingCount ?? 0)],
     ];
-    const csv = rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n');
+    const sanitizeCsvCell = (raw: string): string => {
+      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const csv = rows.map((r) => r.map(sanitizeCsvCell).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

@@ -26,3 +26,6 @@
 
 - [UX & Automation Standards](UX_AND_AUTOMATION_STANDARDS.md) — mandatory principle: *"The system handles complexity. The user performs only necessary actions."*
 - [UX & Automation Audit (Phase 19.8B.5)](UX_AUTOMATION_AUDIT.md) — audit of removed manual inputs, automated backend SKU generation, legacy compatibility check, and deferred items.
+
+
+- **Phase 19.8B.5 — Sub-batch D6 (Admin Portal UX & Verification):** Completed (`tests/e2e/admin-operations-ux.spec.ts`: **3/3 passed**, real TOTP MFA, 0 Axe violations; sidebar navigation completed, Admin support thread + internal note isolation wired, CSV formula injection escaped).

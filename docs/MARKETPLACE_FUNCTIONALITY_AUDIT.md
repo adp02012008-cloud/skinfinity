@@ -216,3 +216,9 @@ Keep the existing 4-collection architecture (`Product` → `ProductVariant` → 
 - Verified Buyer Cart, Checkout, Address Selection, Unserviceable PIN Blocking, Multi-Seller Split Orders, Sandbox Payment Failure/Retry, Order Confirmation, Buy Now Cart Isolation, Order History/Detail, Tracking, Auto-Associated Support Ticket + Conversation Thread, and Cross-Buyer Isolation end-to-end in Chromium against `skinfinity_test` (`tests/e2e/buyer-checkout-orders-ux.spec.ts`: **3 passed, 0 failed, 0 skipped, 0 Axe violations**).
 - Confirmed `Demo Wireless Headphones` remains untouched in `skinfinity_staging`.
 - Remaining items: physical Android device testing (Batch G), Render manual deploy (`autoDeploy: false`), `AUD-022`/`AUD-023`, live payments/refunds/payouts under ₹0 budget, and Sub-batch D6 (Admin review, catalogue, marketing, finance & ops).
+
+
+### Phase 19.8B.5 — Sub-batch D6 Verification Status
+- Verified Admin Portal MFA Login, Dashboard, Sellers, Marketing & Banners CMS, Support Thread (including strict internal-note isolation), Reports CSV, Financial Reconciliation, and Dead-Letter Jobs end-to-end in Chromium against `skinfinity_test` (`tests/e2e/admin-operations-ux.spec.ts`: **3 passed, 0 failed, 0 skipped, 0 Axe violations**).
+- Confirmed `Demo Wireless Headphones` remains untouched in `skinfinity_staging`.
+- Remaining items: physical Android device testing (Batch G), Render manual deploy (`autoDeploy: false`), `AUD-022`/`AUD-023`, live payments/refunds/payouts under ₹0 budget, and Sub-batch D7 (shared navigation, notifications, accessibility & mobile).

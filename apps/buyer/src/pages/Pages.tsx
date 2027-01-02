@@ -22,7 +22,9 @@ interface ProductItem {
   imageUrls?: string[];
   lowestPricePaise?: number;
   mrpPaise?: number;
+  discountPercent?: number;
   inStock?: boolean;
+  hasActiveOffer?: boolean;
 }
 
 interface PromotionBannerItem {
@@ -32,6 +34,7 @@ interface PromotionBannerItem {
   promotionType?: string;
   bannerImageAssetId?: string | null;
   ctaLabel?: string;
+  targetCategorySlug?: string;
 }
 
 interface HomepageData {
@@ -115,10 +118,10 @@ export function HomePage() {
               ) : null}
               <div className="flex items-center justify-between gap-3 p-4">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">{promo.name}</h3>
+                  <h2 className="text-sm font-bold text-slate-900">{promo.name}</h2>
                   {promo.description ? <p className="mt-0.5 text-xs text-slate-600">{promo.description}</p> : null}
                 </div>
-                <Link to="/offers">
+                <Link to={promo.targetCategorySlug ? `/category/${promo.targetCategorySlug}` : '/offers'}>
                   <Button size="sm" variant="outline">{promo.ctaLabel || 'Shop Now'}</Button>
                 </Link>
               </div>
@@ -189,22 +192,35 @@ export function HomePage() {
                         loading="lazy"
                       />
                     ) : (
-                      <Package className="h-10 w-10 text-slate-300" />
+                      <Package className="h-10 w-10 text-slate-500" aria-hidden="true" />
                     )}
                   </div>
                   <div className="flex flex-1 flex-col p-4">
                     <p className="line-clamp-2 text-sm font-semibold text-slate-900">{product.name}</p>
                     {product.brandName ? (
-                      <p className="mt-0.5 text-xs text-slate-500">{product.brandName}</p>
+                      <p className="mt-0.5 text-xs text-slate-600">{product.brandName}</p>
                     ) : null}
-                    <div className="mt-auto pt-3">
+                    <div className="mt-auto flex flex-wrap items-baseline justify-between gap-1 pt-3">
                       {typeof product.lowestPricePaise === 'number' ? (
-                        <p className="text-base font-bold text-slate-900">
-                          {formatPaiseToInr(product.lowestPricePaise)}
-                        </p>
+                        <div className="flex flex-wrap items-baseline gap-1.5">
+                          <span className="text-base font-bold text-slate-900">
+                            {formatPaiseToInr(product.lowestPricePaise)}
+                          </span>
+                          {typeof product.mrpPaise === 'number' && product.mrpPaise > product.lowestPricePaise ? (
+                            <>
+                              <span className="text-xs text-slate-600 line-through">
+                                {formatPaiseToInr(product.mrpPaise)}
+                              </span>
+                              <Badge tone="success">
+                                {product.discountPercent || Math.round(((product.mrpPaise - product.lowestPricePaise) / product.mrpPaise) * 100)}% off
+                              </Badge>
+                            </>
+                          ) : null}
+                        </div>
                       ) : (
-                        <p className="text-xs text-slate-500">View offers</p>
+                        <p className="text-xs text-slate-600">View offers</p>
                       )}
+                      {product.hasActiveOffer && product.inStock === false ? <Badge tone="danger">Out of stock</Badge> : null}
                     </div>
                   </div>
                 </Card>

@@ -84,3 +84,9 @@ Verified read-only on `skinfinity_staging` (zero records modified):
 - Upgraded `SellerReturnsPage` (`CopyableReference`, sandbox refund labeling) and `SellerSupportPage` (category selector, related-order dropdown, conversation thread + seller message endpoints).
 - Fixed WCAG AA timestamp contrast (`text-slate-400` → `text-slate-600`) in `ShipmentsPages.tsx` and `ReturnsSupportPages.tsx`.
 - Executed `tests/e2e/seller-business-operations-ux.spec.ts`: **3 passed (28.7s)**, 0 failed, 0 skipped, 0 Axe violations (desktop + `390×844` mobile).
+
+
+### Sub-batch D4 Closure Update (Verified via Real Browser E2E)
+- Fixed 5 real bugs in `buyer.service.ts` / `buyer.controller.ts` (slug category/brand filter, brand search, real offer/price/MRP/discount/stock enrichment, `minPrice`/`maxPrice`/`inStock`/`price_asc`/`price_desc`, deactivated-variant offer filtering + `returnWindowDays` + `availableQuantity`).
+- Upgraded `HomePage`, `ProductsPage`, `SearchPage`, and `ProductDetailPage` with real discount cards, URL-persisted filters, persisted delivery PIN with auto-revalidation, real `estimatedMinDays–estimatedMaxDays` delivery days, quantity selector, Buy Now, return policy, specifications, and Axe heading/contrast fixes.
+- Executed `tests/e2e/buyer-discovery-product-ux.spec.ts`: **3 passed (23.3s)**, 0 failed, 0 skipped, 0 Axe violations (desktop + `390×844` mobile).

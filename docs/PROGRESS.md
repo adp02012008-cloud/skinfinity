@@ -582,3 +582,25 @@
   - Screenshots captured in `test-results/seller-d3-ux/`.
 - **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**, Seller Android debug APK rebuilt (`BUILD SUCCESSFUL in 13s`).
 - **Remaining Honesty Notes**: Physical Android device reinstall/test remains under Batch G; `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Live payments, refunds, and payouts remain disabled. Budget spend: **₹0**.
+
+
+## Phase 19.8B.5 — Sub-batch D4 Buyer Homepage, Discovery & Product Details Simplification
+
+- **Real Backend Bugs Found & Fixed (`apps/api/src/modules/buyer/`)**:
+  - `buyer.service.ts` (`enrichProductProjections`): Added real offer/inventory/brand enrichment on homepage, search, and product listing cards (`brandName`, `lowestPricePaise`, `mrpPaise`, `discountPercent`, `inStock`, `hasActiveOffer`) excluding inactive listings, suspended sellers, and deactivated variants.
+  - `buyer.service.ts` (`searchProducts`): Fixed slug-based `category` and `brand` filtering (previously checked `ObjectId.isValid` only, silently ignoring slugs); added brand-name search via `$or` with escaped regex; added `minPricePaise`, `maxPricePaise`, `inStockOnly`, `price_asc`, and `price_desc` support; sorted active homepage promotions by `displayOrder`.
+  - `buyer.service.ts` (`getProductBySlug`): Excluded offers referencing deactivated variants (`isActive: false`); returned `returnWindowDays` and `availableQuantity` on eligible offers.
+  - `buyer.controller.ts`: Exposed `minPrice`, `maxPrice`, and `inStock` query parameters on `GET /products` and `GET /search`.
+- **Buyer Frontend UX & Accessibility Upgrades (`apps/buyer/src/pages/`)**:
+  - `Pages.tsx` (`HomePage`): Displayed real `mrpPaise`, automatic `% off` badge, and `Out of stock` indicator; honored `targetCategorySlug` on promotional banner CTAs; fixed Axe heading-order violation (`<h3>` → `<h2>` on banner titles) and fallback icon contrast (`text-slate-500`).
+  - `CataloguePages.tsx`:
+    - `ProductGrid`: Added real MRP, automatic `% off` badge, and `Out of stock` badge.
+    - `ProductsPage`: Added URL-persisted (`useSearchParams` functional updater) Category, Brand, Min/Max Price, In-Stock Only, Sort, and **Clear Filters** controls (preserved across PDP visits & `goBack()`).
+    - `SearchPage`: Added on-page search bar, clear button, sort dropdown, and In-Stock Only filter.
+    - `ProductDetailPage`: Persisted delivery PIN in `localStorage` (`skinfinity_delivery_pin`) with auto-revalidation when switching seller offers; fixed real `estimatedMinDays–estimatedMaxDays` display (previously hardcoded `~5 days`); added quantity selector (`1..min(10, availableQuantity)`), duplicate-submit guards, **Buy Now** button (routes to `/cart`, never auto-places order), `returnWindowDays` policy, `shortDescription`, and `attributes` specifications table; fixed contrast (`text-slate-600`).
+- **Authenticated Browser E2E Verification (`tests/e2e/buyer-discovery-product-ux.spec.ts`, `skinfinity_test`)**:
+  - **`3 passed (23.3s)`**, **0 failed**, **0 skipped**, **0 Axe violations** (desktop + `390×844` mobile).
+  - Screenshots saved in `test-results/buyer-d4-ux/` (`homepage-desktop.png`, `homepage-mobile.png`, `products-filtered.png`, `pdp-desktop.png`, `pdp-mobile.png`).
+  - Verified live: active banner shown, future/expired/disabled banners & draft products hidden, real `₹750.00` + `25% off` cards, brand search, special-character safe regex, category slug filter, URL filter persistence across `goBack()`, In-Stock Only filter, variant switching (`Blue / M` → `Black / L`), deactivated variant hidden, multi-seller offer switching (`Alpha` → `Beta`), real `2–4 days` PIN serviceability + `localStorage` persistence, `qty: 2` Add to Cart, and direct API rejection of deactivated-variant cart add.
+- **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**, Buyer Android debug APK rebuilt (`BUILD SUCCESSFUL in 21s`).
+- **Remaining Honesty Notes**: Physical Android device testing remains under Batch G; `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Budget spend: **₹0**.

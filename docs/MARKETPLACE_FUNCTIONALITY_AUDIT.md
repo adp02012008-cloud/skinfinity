@@ -204,3 +204,9 @@ Keep the existing 4-collection architecture (`Product` → `ProductVariant` → 
 - Verified Seller Inventory, Orders, Prepare Shipment, Shipment Detail, Returns, Finance/Earnings, and Support end-to-end in Chromium against `skinfinity_test` (`tests/e2e/seller-business-operations-ux.spec.ts`: **3 passed, 0 failed, 0 skipped, 0 Axe violations**).
 - Confirmed `Demo Wireless Headphones` remains untouched in `skinfinity_staging`.
 - Deferred/pending items remain unchanged: physical Android device testing (Batch G), Render manual deploy (`autoDeploy: false`), `AUD-022`/`AUD-023`, and live payments/refunds/payouts under ₹0 budget.
+
+
+### Phase 19.8B.5 — Sub-batch D4 Verification Status
+- Verified Buyer Homepage, Marketing Banner windows, Search, Filters/Sorting, Product Cards, Product Details, Variant Selection, Multi-Seller Offers, PIN Serviceability, Add to Cart, and Deactivated-Variant Backend Guard end-to-end in Chromium against `skinfinity_test` (`tests/e2e/buyer-discovery-product-ux.spec.ts`: **3 passed, 0 failed, 0 skipped, 0 Axe violations**).
+- Confirmed `Demo Wireless Headphones` remains untouched in `skinfinity_staging`.
+- Remaining items: physical Android device testing (Batch G), Render manual deploy (`autoDeploy: false`), `AUD-022`/`AUD-023`, live payments/refunds/payouts under ₹0 budget, and Sub-batch D5 (Buyer cart, checkout, orders, returns, support).

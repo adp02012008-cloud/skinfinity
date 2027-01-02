@@ -79,6 +79,68 @@ export class BuyerService {
     };
   }
 
+  private async enrichProductProjections(products: ProductDocument[]) {
+    if (products.length === 0) return [];
+    const { listingModel, sellerModel, inventoryModel, brandModel, variantModel } = this.requireModels();
+    const productIds = products.map((p) => p._id);
+    const brandIds = Array.from(
+      new Set(products.map((p) => p.brandId?.toString()).filter((id): id is string => Boolean(id))),
+    ).map((id) => new Types.ObjectId(id));
+
+    const [listings, brands, activeVariants] = await Promise.all([
+      listingModel.find({ productId: { $in: productIds }, listingStatus: 'ACTIVE' }).lean(),
+      brandIds.length ? brandModel.find({ _id: { $in: brandIds } }).select('name slug').lean() : Promise.resolve([]),
+      variantModel.find({ productId: { $in: productIds }, isActive: true }).select('_id').lean(),
+    ]);
+    const activeVariantIds = new Set(activeVariants.map((v) => v._id.toString()));
+    const eligibleListings = listings.filter((l) => !l.variantId || activeVariantIds.has(l.variantId.toString()));
+
+    const sellerIds = Array.from(new Set(eligibleListings.map((l) => l.sellerId.toString()))).map((id) => new Types.ObjectId(id));
+    const listingIds = eligibleListings.map((l) => l._id);
+
+    const [sellers, inventories] = await Promise.all([
+      sellerIds.length
+        ? sellerModel.find({ _id: { $in: sellerIds }, verificationStatus: 'APPROVED', accountStatus: 'ACTIVE' }).select('_id').lean()
+        : Promise.resolve([]),
+      listingIds.length
+        ? inventoryModel.find({ listingId: { $in: listingIds } }).select('listingId availableQuantity').lean()
+        : Promise.resolve([]),
+    ]);
+    const sellerSet = new Set(sellers.map((s) => s._id.toString()));
+    const invMap = new Map(inventories.map((i) => [i.listingId.toString(), i.availableQuantity]));
+    const brandMap = new Map(brands.map((b) => [b._id.toString(), b.name]));
+
+    const offersByProduct = new Map<string, Array<{ sellingPricePaise: number; mrpPaise: number; inStock: boolean }>>();
+    for (const l of eligibleListings) {
+      if (!sellerSet.has(l.sellerId.toString())) continue;
+      const pid = l.productId.toString();
+      const arr = offersByProduct.get(pid) ?? [];
+      arr.push({
+        sellingPricePaise: l.sellingPricePaise,
+        mrpPaise: l.mrpPaise,
+        inStock: (invMap.get(l._id.toString()) ?? 0) > 0,
+      });
+      offersByProduct.set(pid, arr);
+    }
+
+    return products.map((p) => {
+      const base = buildPublicProductProjection(p);
+      const offers = offersByProduct.get(p._id.toString()) ?? [];
+      const inStockOffers = offers.filter((o) => o.inStock);
+      const pool = inStockOffers.length > 0 ? inStockOffers : offers;
+      const best = pool.sort((a, b) => a.sellingPricePaise - b.sellingPricePaise)[0];
+      return {
+        ...base,
+        brandName: p.brandId ? brandMap.get(p.brandId.toString()) : undefined,
+        lowestPricePaise: best?.sellingPricePaise,
+        mrpPaise: best?.mrpPaise,
+        discountPercent: best ? calculateDiscountPercent(best.sellingPricePaise, best.mrpPaise) : 0,
+        inStock: offers.length > 0 ? inStockOffers.length > 0 : false,
+        hasActiveOffer: offers.length > 0,
+      };
+    });
+  }
+
   async getHomepage() {
     const { categoryModel, brandModel, productModel, promotionModel } = this.requireModels();
     const now = new Date();
@@ -86,12 +148,12 @@ export class BuyerService {
       categoryModel.find({ isActive: true }).sort({ displayOrder: 1, name: 1 }).limit(12),
       brandModel.find({ isActive: true }).sort({ name: 1 }).limit(12),
       productModel.find({ approvalStatus: 'APPROVED' }).sort({ approvedAt: -1, createdAt: -1 }).limit(12),
-      promotionModel.find({ isActive: true, startsAt: { $lte: now }, endsAt: { $gte: now } }).limit(6),
+      promotionModel.find({ isActive: true, startsAt: { $lte: now }, endsAt: { $gte: now } }).sort({ displayOrder: 1, createdAt: -1 }).limit(6),
     ]);
     return {
       categories,
       brands,
-      newArrivals: newArrivals.map((p) => buildPublicProductProjection(p)),
+      newArrivals: await this.enrichProductProjections(newArrivals),
       promotions,
     };
   }
@@ -124,37 +186,96 @@ export class BuyerService {
     q?: string;
     categoryId?: string;
     brandId?: string;
+    minPricePaise?: number;
+    maxPricePaise?: number;
+    inStockOnly?: boolean;
     sort?: string;
     page: number;
     limit: number;
   }) {
-    const { productModel } = this.requireModels();
+    const { productModel, categoryModel, brandModel } = this.requireModels();
     const filter: Record<string, unknown> = { approvalStatus: 'APPROVED' };
-    if (params.categoryId && Types.ObjectId.isValid(params.categoryId)) {
-      filter.categoryId = new Types.ObjectId(params.categoryId);
+
+    if (params.categoryId?.trim()) {
+      const rawCat = params.categoryId.trim();
+      if (Types.ObjectId.isValid(rawCat)) {
+        filter.categoryId = new Types.ObjectId(rawCat);
+      } else {
+        const cat = await categoryModel.findOne({ slug: rawCat.toLowerCase(), isActive: true }).select('_id').lean();
+        if (!cat) return { items: [], meta: buildPaginationMeta(Math.max(1, params.page), Math.min(Math.max(1, params.limit), 48), 0) };
+        filter.categoryId = cat._id;
+      }
     }
-    if (params.brandId && Types.ObjectId.isValid(params.brandId)) {
-      filter.brandId = new Types.ObjectId(params.brandId);
+
+    if (params.brandId?.trim()) {
+      const rawBrand = params.brandId.trim();
+      if (Types.ObjectId.isValid(rawBrand)) {
+        filter.brandId = new Types.ObjectId(rawBrand);
+      } else {
+        const brand = await brandModel.findOne({ slug: rawBrand.toLowerCase(), isActive: true }).select('_id').lean();
+        if (!brand) return { items: [], meta: buildPaginationMeta(Math.max(1, params.page), Math.min(Math.max(1, params.limit), 48), 0) };
+        filter.brandId = brand._id;
+      }
     }
+
     if (params.q?.trim()) {
-      const safeRegex = escapeRegex(params.q, 80);
-      filter.name = { $regex: safeRegex, $options: 'i' };
+      const safeRegex = escapeRegex(params.q.trim(), 80);
+      const matchingBrands = await brandModel.find({ isActive: true, name: { $regex: safeRegex, $options: 'i' } }).select('_id').lean();
+      const brandIds = matchingBrands.map((b) => b._id);
+      if (brandIds.length > 0) {
+        filter.$or = [{ name: { $regex: safeRegex, $options: 'i' } }, { brandId: { $in: brandIds } }];
+      } else {
+        filter.name = { $regex: safeRegex, $options: 'i' };
+      }
     }
 
     const safePage = Math.max(1, params.page);
     const safeLimit = Math.min(Math.max(1, params.limit), 48);
 
-    const [items, total] = await Promise.all([
-      productModel
-        .find(filter)
-        .sort({ approvedAt: -1, createdAt: -1 })
-        .skip((safePage - 1) * safeLimit)
-        .limit(safeLimit),
-      productModel.countDocuments(filter),
-    ]);
+    const needsOfferSortOrFilter =
+      params.sort === 'price_asc' ||
+      params.sort === 'price_desc' ||
+      params.minPricePaise !== undefined ||
+      params.maxPricePaise !== undefined ||
+      params.inStockOnly === true;
 
+    if (!needsOfferSortOrFilter) {
+      const [items, total] = await Promise.all([
+        productModel
+          .find(filter)
+          .sort({ approvedAt: -1, createdAt: -1 })
+          .skip((safePage - 1) * safeLimit)
+          .limit(safeLimit),
+        productModel.countDocuments(filter),
+      ]);
+      return {
+        items: await this.enrichProductProjections(items),
+        meta: buildPaginationMeta(safePage, safeLimit, total),
+      };
+    }
+
+    const rawCandidates = await productModel.find(filter).sort({ approvedAt: -1, createdAt: -1 }).limit(200);
+    let enriched = await this.enrichProductProjections(rawCandidates);
+
+    if (params.inStockOnly) {
+      enriched = enriched.filter((p) => p.inStock === true);
+    }
+    if (params.minPricePaise !== undefined && Number.isFinite(params.minPricePaise)) {
+      enriched = enriched.filter((p) => typeof p.lowestPricePaise === 'number' && p.lowestPricePaise >= params.minPricePaise!);
+    }
+    if (params.maxPricePaise !== undefined && Number.isFinite(params.maxPricePaise)) {
+      enriched = enriched.filter((p) => typeof p.lowestPricePaise === 'number' && p.lowestPricePaise <= params.maxPricePaise!);
+    }
+    if (params.sort === 'price_asc') {
+      enriched.sort((a, b) => (a.lowestPricePaise ?? Number.MAX_SAFE_INTEGER) - (b.lowestPricePaise ?? Number.MAX_SAFE_INTEGER));
+    } else if (params.sort === 'price_desc') {
+      enriched.sort((a, b) => (b.lowestPricePaise ?? -1) - (a.lowestPricePaise ?? -1));
+    }
+
+    const total = enriched.length;
+    const paged = enriched.slice((safePage - 1) * safeLimit, safePage * safeLimit);
     return {
-      items: items.map((p) => buildPublicProductProjection(p)),
+      items: paged,
       meta: buildPaginationMeta(safePage, safeLimit, total),
     };
   }
@@ -185,8 +306,11 @@ export class BuyerService {
       reviewModel.find({ productId: product._id, moderationStatus: 'APPROVED' }).select('rating title description createdAt').sort({ createdAt: -1 }).limit(10),
     ]);
 
-    const sellerIds = Array.from(new Set(listings.map((l) => l.sellerId.toString()))).map((id) => new Types.ObjectId(id));
-    const listingIds = listings.map((l) => l._id);
+    const activeVariantIds = new Set(variants.map((v) => v._id.toString()));
+    const eligibleListings = listings.filter((l) => !l.variantId || activeVariantIds.has(l.variantId.toString()));
+
+    const sellerIds = Array.from(new Set(eligibleListings.map((l) => l.sellerId.toString()))).map((id) => new Types.ObjectId(id));
+    const listingIds = eligibleListings.map((l) => l._id);
 
     const [sellers, inventories] = await Promise.all([
       sellerModel.find({ _id: { $in: sellerIds }, verificationStatus: 'APPROVED', accountStatus: 'ACTIVE' }),
@@ -196,7 +320,7 @@ export class BuyerService {
     const sellerMap = new Map(sellers.map((s) => [s._id.toString(), s]));
     const invMap = new Map(inventories.map((i) => [i.listingId.toString(), i.availableQuantity]));
 
-    const offers = listings
+    const offers = eligibleListings
       .map((l) => {
         const seller = sellerMap.get(l.sellerId.toString());
         if (!seller) return null;
@@ -213,6 +337,7 @@ export class BuyerService {
           sellingPricePaise: l.sellingPricePaise,
           mrpPaise: l.mrpPaise,
           discountPercent: calculateDiscountPercent(l.sellingPricePaise, l.mrpPaise),
+          returnWindowDays: l.returnWindowDays ?? 7,
           availableQuantity: available,
           inStock: available > 0,
         };
@@ -233,7 +358,7 @@ export class BuyerService {
         imageUrls: (v.imageAssetIds ?? []).map((id) => `/api/v1/files/public/${id.toString()}`),
         isActive: v.isActive,
       })),
-      offers: offers.map(({ sellerVerificationStatus: _sv, sellerAccountStatus: _sa, availableQuantity: _aq, ...pub }) => pub),
+      offers: offers.map(({ sellerVerificationStatus: _sv, sellerAccountStatus: _sa, ...pub }) => pub),
       defaultListingId: defaultOffer?.listingId ?? null,
       reviews,
     };

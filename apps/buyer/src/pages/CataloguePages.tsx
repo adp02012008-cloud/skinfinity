@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, EmptyState, Input, Skeleton } from '@marketplace/ui';
 import { formatPaiseToInr } from '@marketplace/utilities';
 import { Heart, Package, ShoppingCart, Trash2 } from 'lucide-react';
 import { apiClient, appConfig } from '../lib/api';
 import { useAuthStore } from '../stores/authStore';
+
+const SAVED_PIN_KEY = 'skinfinity_delivery_pin';
 
 interface ProductSummary {
   id: string;
@@ -17,7 +19,9 @@ interface ProductSummary {
   imageUrls?: string[];
   lowestPricePaise?: number;
   mrpPaise?: number;
+  discountPercent?: number;
   inStock?: boolean;
+  hasActiveOffer?: boolean;
 }
 
 function resolvePublicImageUrl(product: {
@@ -74,23 +78,35 @@ function ProductGrid({ items }: { items: ProductSummary[] }) {
                   loading="lazy"
                 />
               ) : (
-                <Package className="h-10 w-10 text-slate-300" />
+                <Package className="h-10 w-10 text-slate-500" aria-hidden="true" />
               )}
             </div>
             <div className="flex flex-1 flex-col p-4">
               <p className="line-clamp-2 text-sm font-semibold text-slate-900">{product.name}</p>
               {product.brandName ? (
-                <p className="mt-0.5 text-xs text-slate-500">{product.brandName}</p>
+                <p className="mt-0.5 text-xs text-slate-600">{product.brandName}</p>
               ) : null}
-              <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+              <div className="mt-auto flex flex-wrap items-baseline justify-between gap-2 pt-3">
                 {typeof product.lowestPricePaise === 'number' ? (
-                  <p className="text-base font-bold text-slate-900">
-                    {formatPaiseToInr(product.lowestPricePaise)}
-                  </p>
+                  <div className="flex flex-wrap items-baseline gap-1.5">
+                    <span className="text-base font-bold text-slate-900">
+                      {formatPaiseToInr(product.lowestPricePaise)}
+                    </span>
+                    {typeof product.mrpPaise === 'number' && product.mrpPaise > product.lowestPricePaise ? (
+                      <>
+                        <span className="text-xs text-slate-600 line-through">
+                          {formatPaiseToInr(product.mrpPaise)}
+                        </span>
+                        <Badge tone="success">
+                          {product.discountPercent || Math.round(((product.mrpPaise - product.lowestPricePaise) / product.mrpPaise) * 100)}% off
+                        </Badge>
+                      </>
+                    ) : null}
+                  </div>
                 ) : (
-                  <p className="text-xs text-slate-500">Check offers</p>
+                  <p className="text-xs text-slate-600">Check offers</p>
                 )}
-                {product.inStock === false ? <Badge tone="danger">Out of stock</Badge> : null}
+                {product.hasActiveOffer && product.inStock === false ? <Badge tone="danger">Out of stock</Badge> : null}
               </div>
             </div>
           </Card>
@@ -103,8 +119,35 @@ function ProductGrid({ items }: { items: ProductSummary[] }) {
 
 export function ProductsPage({ title = 'All Products', description = 'Browse approved products from sellers on Sk infinity.' }: { title?: string; description?: string }) {
   const { slug, sellerSlug } = useParams();
-  const [sort, setSort] = useState('newest');
-  const queryKey = ['buyer', 'products', title, slug ?? sellerSlug ?? 'all', sort];
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sort = searchParams.get('sort') || 'newest';
+  const category = title === 'Category' && slug ? slug : (searchParams.get('category') || '');
+  const brand = title === 'Brand' && slug ? slug : (searchParams.get('brand') || '');
+  const minPrice = searchParams.get('minPrice') || '';
+  const maxPrice = searchParams.get('maxPrice') || '';
+  const inStock = searchParams.get('inStock') === 'true';
+
+  const updateParam = (key: string, value: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace: true });
+  };
+
+  const clearFilters = () => setSearchParams({}, { replace: true });
+
+  const catsQuery = useQuery({
+    queryKey: ['buyer', 'categories'],
+    queryFn: () => apiClient.get<{ success: boolean; data: CategoryRecord[] }>('/categories'),
+  });
+  const brandsQuery = useQuery({
+    queryKey: ['buyer', 'brands'],
+    queryFn: () => apiClient.get<{ success: boolean; data: BrandRecord[] }>('/brands'),
+  });
+
+  const queryKey = ['buyer', 'products', title, slug ?? sellerSlug ?? 'all', sort, category, brand, minPrice, maxPrice, inStock];
   const { data, isLoading, isError } = useQuery({
     queryKey,
     queryFn: () => {
@@ -114,8 +157,11 @@ export function ProductsPage({ title = 'All Products', description = 'Browse app
         );
       }
       const qs = new URLSearchParams({ sort, limit: '24' });
-      if (slug && title === 'Category') qs.set('category', slug);
-      if (slug && title === 'Brand') qs.set('brand', slug);
+      if (category) qs.set('category', category);
+      if (brand) qs.set('brand', brand);
+      if (minPrice) qs.set('minPrice', minPrice);
+      if (maxPrice) qs.set('maxPrice', maxPrice);
+      if (inStock) qs.set('inStock', 'true');
       return apiClient.get<{ success: boolean; data: ProductSummary[] }>(`/products?${qs.toString()}`);
     },
   });
@@ -125,8 +171,17 @@ export function ProductsPage({ title = 'All Products', description = 'Browse app
     ? rawData
     : (rawData?.products ?? []);
 
+  const hasFilters = Boolean(
+    (title !== 'Category' && category) ||
+    (title !== 'Brand' && brand) ||
+    minPrice ||
+    maxPrice ||
+    inStock ||
+    sort !== 'newest',
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">{slug ? slug.replace(/-/g, ' ') : title}</h1>
@@ -135,7 +190,7 @@ export function ProductsPage({ title = 'All Products', description = 'Browse app
         <select
           aria-label="Sort products"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          onChange={(e) => updateParam('sort', e.target.value)}
           className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700"
         >
           <option value="newest">Newest</option>
@@ -143,6 +198,81 @@ export function ProductsPage({ title = 'All Products', description = 'Browse app
           <option value="price_desc">Price: High to Low</option>
         </select>
       </div>
+
+      {!sellerSlug ? (
+        <Card className="flex flex-wrap items-end gap-3 p-4">
+          {title !== 'Category' ? (
+            <div>
+              <label htmlFor="filterCat" className="mb-1 block text-xs font-medium text-slate-700">Category</label>
+              <select
+                id="filterCat"
+                value={category}
+                onChange={(e) => updateParam('category', e.target.value)}
+                className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-800"
+              >
+                <option value="">All Categories</option>
+                {(catsQuery.data?.data ?? []).map((c) => (
+                  <option key={c.id} value={c.slug}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          {title !== 'Brand' ? (
+            <div>
+              <label htmlFor="filterBrand" className="mb-1 block text-xs font-medium text-slate-700">Brand</label>
+              <select
+                id="filterBrand"
+                value={brand}
+                onChange={(e) => updateParam('brand', e.target.value)}
+                className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-800"
+              >
+                <option value="">All Brands</option>
+                {(brandsQuery.data?.data ?? []).map((b) => (
+                  <option key={b.id} value={b.slug}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <div>
+            <label htmlFor="filterMinPrice" className="mb-1 block text-xs font-medium text-slate-700">Min ₹</label>
+            <input
+              id="filterMinPrice"
+              type="number"
+              min="0"
+              inputMode="numeric"
+              placeholder="0"
+              value={minPrice}
+              onChange={(e) => updateParam('minPrice', e.target.value)}
+              className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="filterMaxPrice" className="mb-1 block text-xs font-medium text-slate-700">Max ₹</label>
+            <input
+              id="filterMaxPrice"
+              type="number"
+              min="0"
+              inputMode="numeric"
+              placeholder="Any"
+              value={maxPrice}
+              onChange={(e) => updateParam('maxPrice', e.target.value)}
+              className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+            />
+          </div>
+          <label className="flex h-9 cursor-pointer items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={inStock}
+              onChange={(e) => updateParam('inStock', e.target.checked ? 'true' : '')}
+              className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+            />
+            In stock only
+          </label>
+          {hasFilters ? (
+            <Button size="sm" variant="outline" onClick={clearFilters}>Clear Filters</Button>
+          ) : null}
+        </Card>
+      ) : null}
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -154,8 +284,9 @@ export function ProductsPage({ title = 'All Products', description = 'Browse app
         <ProductGrid items={items} />
       ) : (
         <EmptyState
-          title="No products available yet"
-          description="Approved products from independent sellers will appear here automatically."
+          title="No matching products"
+          description="Try adjusting your filters or browse all approved products."
+          action={hasFilters ? <Button variant="outline" onClick={clearFilters}>Clear Filters</Button> : undefined}
         />
       )}
     </div>
@@ -243,22 +374,86 @@ export function BrandsPage() {
 }
 
 export function SearchPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
+  const sort = params.get('sort') || 'newest';
+  const inStock = params.get('inStock') === 'true';
+  const [draftQ, setDraftQ] = useState(query);
+
+  useEffect(() => {
+    setDraftQ(query);
+  }, [query]);
+
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['buyer', 'search', query],
-    queryFn: () => apiClient.get<{ success: boolean; data: ProductSummary[] }>(`/search?q=${encodeURIComponent(query)}`),
+    queryKey: ['buyer', 'search', query, sort, inStock],
+    queryFn: () => {
+      const qs = new URLSearchParams({ sort, limit: '24' });
+      if (query.trim()) qs.set('q', query.trim());
+      if (inStock) qs.set('inStock', 'true');
+      return apiClient.get<{ success: boolean; data: ProductSummary[] }>(`/search?${qs.toString()}`);
+    },
   });
   const items = data?.data ?? [];
 
+  const submitSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const next = new URLSearchParams(params);
+    if (draftQ.trim()) next.set('q', draftQ.trim());
+    else next.delete('q');
+    setParams(next, { replace: true });
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
           {query ? `Results for "${query}"` : 'Search Products'}
         </h1>
-        <p className="text-sm text-slate-600">Browse matching approved products across Sk infinity.</p>
+        <p className="text-sm text-slate-600">Search by product name or brand across approved listings on Sk infinity.</p>
       </div>
+      <form onSubmit={submitSearch} className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="Search products"
+          placeholder="Search products or brands..."
+          value={draftQ}
+          onChange={(e) => setDraftQ(e.target.value)}
+          className="max-w-sm"
+        />
+        <Button type="submit">Search</Button>
+        {query || inStock || sort !== 'newest' ? (
+          <Button type="button" variant="outline" onClick={() => { setDraftQ(''); setParams({}, { replace: true }); }}>
+            Clear
+          </Button>
+        ) : null}
+        <select
+          aria-label="Sort search results"
+          value={sort}
+          onChange={(e) => {
+            const next = new URLSearchParams(params);
+            next.set('sort', e.target.value);
+            setParams(next, { replace: true });
+          }}
+          className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700"
+        >
+          <option value="newest">Newest</option>
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+        </select>
+        <label className="flex h-10 cursor-pointer items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={inStock}
+            onChange={(e) => {
+              const next = new URLSearchParams(params);
+              if (e.target.checked) next.set('inStock', 'true');
+              else next.delete('inStock');
+              setParams(next, { replace: true });
+            }}
+            className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+          />
+          In stock only
+        </label>
+      </form>
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-64 w-full" />)}
@@ -270,7 +465,8 @@ export function SearchPage() {
       ) : (
         <EmptyState
           title={query ? 'No matching products found' : 'Try searching for a product or brand'}
-          description="Use the search bar above to explore available products."
+          description="Check the spelling or clear filters to explore available products."
+          action={query ? <Button variant="outline" onClick={() => { setDraftQ(''); setParams({}, { replace: true }); }}>Clear Search</Button> : undefined}
         />
       )}
     </div>
@@ -426,6 +622,7 @@ interface ProductDetailResponse {
     slug: string;
     description?: string;
     shortDescription?: string;
+    attributes?: Record<string, string | number | boolean>;
     primaryImageUrl?: string | null;
     imageUrls?: string[];
   };
@@ -438,6 +635,7 @@ interface ProductDetailResponse {
     sellingPricePaise: number;
     mrpPaise: number;
     discountPercent?: number;
+    returnWindowDays?: number;
     inStock?: boolean;
     availableQuantity?: number;
   }>;
@@ -446,10 +644,20 @@ interface ProductDetailResponse {
 
 export function ProductDetailPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const accessToken = useAuthStore((s) => s.accessToken);
-  const [pinCode, setPinCode] = useState('');
+  const [pinCode, setPinCode] = useState(() => {
+    try {
+      return localStorage.getItem(SAVED_PIN_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [pinStatus, setPinStatus] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  const [isSavingWish, setIsSavingWish] = useState(false);
+  const [quantity, setQuantity] = useState(1);
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedListingId, setSelectedListingId] = useState<string>('');
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -482,41 +690,88 @@ export function ProductDetailPage() {
     galleryUrls[0] ??
     (product?.primaryImageUrl ? resolveAssetUrl(product.primaryImageUrl) : null);
 
+  const runPinCheck = useCallback(
+    async (pin: string, listingId: string) => {
+      try {
+        const res = await apiClient.get<{
+          success: boolean;
+          data: {
+            serviceable: boolean;
+            estimatedMinDays?: number;
+            estimatedMaxDays?: number;
+            shippingChargePaise?: number;
+            freeShippingThresholdPaise?: number | null;
+          };
+        }>(
+          `/listings/${listingId}/serviceability?pincode=${encodeURIComponent(pin)}`,
+        );
+        if (res.data.serviceable) {
+          const daysLabel =
+            typeof res.data.estimatedMinDays === 'number' && typeof res.data.estimatedMaxDays === 'number'
+              ? `${res.data.estimatedMinDays}–${res.data.estimatedMaxDays} days`
+              : `${res.data.estimatedMaxDays ?? res.data.estimatedMinDays ?? 5} days`;
+          const shipLabel =
+            typeof res.data.shippingChargePaise === 'number'
+              ? res.data.shippingChargePaise === 0
+                ? ' (Free shipping)'
+                : ` (${formatPaiseToInr(res.data.shippingChargePaise)} shipping)`
+              : '';
+          setPinStatus(`Deliverable in ${daysLabel}${shipLabel}.`);
+        } else {
+          setPinStatus('This seller does not currently deliver to this PIN code.');
+        }
+      } catch {
+        setPinStatus('Unable to check delivery right now.');
+      }
+    },
+    [],
+  );
+
+  // Auto-revalidate saved PIN when the active seller offer changes
+  useEffect(() => {
+    const clean = pinCode.trim();
+    if (activeOffer?.listingId && /^[1-9][0-9]{5}$/.test(clean)) {
+      void runPinCheck(clean, activeOffer.listingId);
+    }
+  }, [activeOffer?.listingId, pinCode, runPinCheck]);
+
   const checkPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^[1-9][0-9]{5}$/.test(pinCode.trim())) {
+    const clean = pinCode.trim();
+    if (!/^[1-9][0-9]{5}$/.test(clean)) {
       setPinStatus('Enter a valid 6-digit Indian PIN code.');
       return;
+    }
+    try {
+      localStorage.setItem(SAVED_PIN_KEY, clean);
+    } catch {
+      // ignore storage errors
     }
     if (!activeOffer) {
       setPinStatus('No active seller offer available to check delivery.');
       return;
     }
-    try {
-      const res = await apiClient.get<{ success: boolean; data: { serviceable: boolean; estimatedDays?: number; shippingChargePaise?: number } }>(
-        `/listings/${activeOffer.listingId}/serviceability?pincode=${encodeURIComponent(pinCode.trim())}`,
-      );
-      setPinStatus(
-        res.data.serviceable
-          ? `Deliverable in ~${res.data.estimatedDays ?? 5} days${typeof res.data.shippingChargePaise === 'number' ? ` (${formatPaiseToInr(res.data.shippingChargePaise)} shipping)` : ''}.`
-          : 'This seller does not currently deliver to this PIN code.',
-      );
-    } catch {
-      setPinStatus('Unable to check delivery right now.');
-    }
+    await runPinCheck(clean, activeOffer.listingId);
   };
 
-  const addToCart = async () => {
+  const addToCart = async (goToCart = false) => {
     if (!accessToken) {
       setActionMsg('Please sign in first to add items to your cart.');
       return;
     }
-    if (!activeOffer) return;
+    if (!activeOffer || isAdding) return;
+    setIsAdding(true);
     try {
-      await apiClient.post('/cart/items', { listingId: activeOffer.listingId, quantity: 1 }, accessToken);
-      setActionMsg('Added to your cart.');
+      await apiClient.post('/cart/items', { listingId: activeOffer.listingId, quantity }, accessToken);
+      if (goToCart) {
+        navigate('/cart');
+      } else {
+        setActionMsg(`Added ${quantity} item(s) to your cart.`);
+      }
     } catch {
       setActionMsg('Could not add item to cart. Please try again.');
+    } finally {
+      setIsAdding(false);
     }
   };
 
@@ -525,11 +780,15 @@ export function ProductDetailPage() {
       setActionMsg('Please sign in first to save items to your wishlist.');
       return;
     }
+    if (isSavingWish) return;
+    setIsSavingWish(true);
     try {
       await apiClient.post('/wishlist/items', { productId: product.id, listingId: activeOffer?.listingId }, accessToken);
       setActionMsg('Saved to your wishlist.');
     } catch {
       setActionMsg('Could not update wishlist.');
+    } finally {
+      setIsSavingWish(false);
     }
   };
 
@@ -547,6 +806,10 @@ export function ProductDetailPage() {
   const offerInStock = activeOffer
     ? activeOffer.inStock ?? (typeof activeOffer.availableQuantity === 'number' ? activeOffer.availableQuantity > 0 : false)
     : false;
+  const maxQty = activeOffer && typeof activeOffer.availableQuantity === 'number'
+    ? Math.max(1, Math.min(10, activeOffer.availableQuantity))
+    : 10;
+  const specEntries = Object.entries(product.attributes ?? {}).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '');
 
   return (
     <div className="space-y-6">
@@ -563,7 +826,7 @@ export function ProductDetailPage() {
                 className="h-full w-full object-cover"
               />
             ) : (
-              <Package className="h-16 w-16 text-slate-300" />
+              <Package className="h-16 w-16 text-slate-500" aria-hidden="true" />
             )}
           </div>
           {galleryUrls.length > 1 ? (
@@ -572,6 +835,7 @@ export function ProductDetailPage() {
                 <button
                   key={url}
                   type="button"
+                  aria-label={`View image ${idx + 1} of ${product.name}`}
                   onClick={() => setActiveImageIdx(idx)}
                   className={`aspect-square overflow-hidden rounded-lg border-2 ${
                     idx === activeImageIdx ? 'border-indigo-600' : 'border-slate-200'
@@ -585,11 +849,12 @@ export function ProductDetailPage() {
         </div>
         <div className="space-y-4">
           <h1 className="text-2xl font-bold text-slate-900">{product.name}</h1>
+          {product.shortDescription ? <p className="text-sm font-medium text-slate-700">{product.shortDescription}</p> : null}
           {product.description ? <p className="text-sm text-slate-600">{product.description}</p> : null}
 
           {variants.length > 0 ? (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Select Variant</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Select Variant</p>
               <div className="flex flex-wrap gap-2">
                 {variants.map((v) => {
                   const vLabel = [v.colour, v.size, v.weightOrVolume].filter(Boolean).join(' / ') || v.variantCode;
@@ -603,13 +868,14 @@ export function ProductDetailPage() {
                         setSelectedVariantId(v.id);
                         setSelectedListingId('');
                         setActiveImageIdx(0);
+                        setQuantity(1);
                       }}
                       className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                         isSelected
                           ? 'border-indigo-600 bg-indigo-50 text-indigo-800'
                           : vHasOffer
                             ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-                            : 'border-slate-200 bg-slate-50 text-slate-400'
+                            : 'border-slate-200 bg-slate-50 text-slate-600'
                       }`}
                     >
                       {vLabel}{!vHasOffer ? ' (OOS)' : ''}
@@ -621,27 +887,42 @@ export function ProductDetailPage() {
           ) : null}
 
           {activeOffer ? (
-            <div className="flex flex-wrap items-baseline gap-2">
-              <span className="text-2xl font-bold text-slate-900">{formatPaiseToInr(activeOffer.sellingPricePaise)}</span>
-              {activeOffer.mrpPaise > activeOffer.sellingPricePaise ? (
-                <>
-                  <span className="text-sm text-slate-500 line-through">{formatPaiseToInr(activeOffer.mrpPaise)}</span>
-                  <Badge tone="success">
-                    {Math.round(((activeOffer.mrpPaise - activeOffer.sellingPricePaise) / activeOffer.mrpPaise) * 100)}% off
-                  </Badge>
-                </>
-              ) : null}
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="text-2xl font-bold text-slate-900">{formatPaiseToInr(activeOffer.sellingPricePaise)}</span>
+                {activeOffer.mrpPaise > activeOffer.sellingPricePaise ? (
+                  <>
+                    <span className="text-sm text-slate-600 line-through">{formatPaiseToInr(activeOffer.mrpPaise)}</span>
+                    <Badge tone="success">
+                      {Math.round(((activeOffer.mrpPaise - activeOffer.sellingPricePaise) / activeOffer.mrpPaise) * 100)}% off
+                    </Badge>
+                  </>
+                ) : null}
+              </div>
+              <p className="text-xs text-slate-600">
+                {typeof activeOffer.returnWindowDays === 'number'
+                  ? activeOffer.returnWindowDays > 0
+                    ? `${activeOffer.returnWindowDays}-day return policy`
+                    : 'Non-returnable item'
+                  : '7-day return policy'}
+                {typeof activeOffer.availableQuantity === 'number' && offerInStock
+                  ? ` · ${activeOffer.availableQuantity} in stock`
+                  : ''}
+              </p>
             </div>
           ) : null}
 
           {offers.length > 0 ? (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Select Seller Offer</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Select Seller Offer</p>
               {offers.map((offer) => (
                 <button
                   key={offer.listingId}
                   type="button"
-                  onClick={() => setSelectedListingId(offer.listingId)}
+                  onClick={() => {
+                    setSelectedListingId(offer.listingId);
+                    setQuantity(1);
+                  }}
                   className={`flex w-full items-center justify-between rounded-lg border p-3 text-left text-sm ${
                     activeOffer?.listingId === offer.listingId
                       ? 'border-indigo-600 bg-indigo-50'
@@ -652,7 +933,7 @@ export function ProductDetailPage() {
                     <span className="font-semibold text-slate-900">
                       {offer.sellerStoreName ?? offer.sellerName ?? 'Verified Seller'}
                     </span>
-                    <span className="ml-2 text-xs text-slate-500">
+                    <span className="ml-2 text-xs text-slate-600">
                       {offer.inStock === false ? '(Out of stock)' : '(In stock)'}
                     </span>
                   </span>
@@ -666,6 +947,8 @@ export function ProductDetailPage() {
 
           <form onSubmit={checkPin} className="flex gap-2">
             <Input
+              aria-label="Delivery PIN code"
+              inputMode="numeric"
               placeholder="Enter 6-digit PIN code"
               maxLength={6}
               value={pinCode}
@@ -673,19 +956,51 @@ export function ProductDetailPage() {
             />
             <Button type="submit" variant="outline">Check</Button>
           </form>
-          {pinStatus ? <p className="text-xs text-slate-600">{pinStatus}</p> : null}
+          {pinStatus ? <p className="text-xs text-slate-700">{pinStatus}</p> : null}
           {actionMsg ? <p className="text-xs font-medium text-indigo-700">{actionMsg}</p> : null}
 
-          <div className="flex flex-wrap gap-3 pt-2">
-            <Button onClick={addToCart} disabled={!activeOffer || !offerInStock}>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            {offerInStock ? (
+              <div className="flex items-center gap-2">
+                <label htmlFor="pdpQty" className="text-xs font-medium text-slate-700">Qty</label>
+                <select
+                  id="pdpQty"
+                  value={quantity}
+                  onChange={(e) => setQuantity(Number(e.target.value))}
+                  className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+                >
+                  {Array.from({ length: maxQty }, (_, i) => i + 1).map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            <Button onClick={() => void addToCart(false)} disabled={!activeOffer || !offerInStock || isAdding}>
               <ShoppingCart className="h-4 w-4" />
-              <span>Add to Cart</span>
+              <span>{isAdding ? 'Adding...' : 'Add to Cart'}</span>
             </Button>
-            <Button variant="outline" onClick={addToWishlist}>
+            <Button variant="secondary" onClick={() => void addToCart(true)} disabled={!activeOffer || !offerInStock || isAdding}>
+              Buy Now
+            </Button>
+            <Button variant="outline" onClick={() => void addToWishlist()} disabled={isSavingWish}>
               <Heart className="h-4 w-4" />
-              <span>Save to Wishlist</span>
+              <span>{isSavingWish ? 'Saving...' : 'Save to Wishlist'}</span>
             </Button>
           </div>
+
+          {specEntries.length > 0 ? (
+            <div className="border-t border-slate-200 pt-4">
+              <h2 className="mb-2 text-sm font-semibold text-slate-900">Specifications</h2>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                {specEntries.map(([k, v]) => (
+                  <div key={k} className="contents">
+                    <dt className="text-slate-600">{k}</dt>
+                    <dd className="font-medium text-slate-900">{String(v)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
         </div>
       </Card>
     </div>

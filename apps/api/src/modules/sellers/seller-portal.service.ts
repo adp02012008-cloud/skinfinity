@@ -1405,7 +1405,7 @@ export class SellerPortalService {
       listingId: updated.listingId,
       movementType: dto.delta > 0 ? 'STOCK_ADD' : 'STOCK_REMOVE',
       quantity: Math.abs(dto.delta),
-      previousQuantity: before.availableQuantity,
+      previousQuantity: updated.availableQuantity - dto.delta,
       newQuantity: updated.availableQuantity,
       reason: dto.reason.trim(),
       performedBy: new Types.ObjectId(ctx.userId),

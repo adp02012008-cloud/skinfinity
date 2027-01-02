@@ -3,17 +3,25 @@ import { InjectConnection } from '@nestjs/mongoose';
 import type { ClientSession, Connection } from 'mongoose';
 
 const RETRYABLE_ERROR_LABELS = ['TransientTransactionError', 'UnknownTransactionCommitResult'];
-const MAX_TRANSACTION_RETRIES = 3;
+const MAX_TRANSACTION_RETRIES = 8;
 
 function isRetryableError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false;
   }
-  const maybeMongoError = error as { hasErrorLabel?: (label: string) => boolean };
-  if (typeof maybeMongoError.hasErrorLabel !== 'function') {
-    return false;
+  const maybeMongoError = error as { hasErrorLabel?: (label: string) => boolean; code?: number };
+  if (maybeMongoError.code === 112) {
+    return true;
   }
-  return RETRYABLE_ERROR_LABELS.some((label) => maybeMongoError.hasErrorLabel?.(label));
+  if (typeof maybeMongoError.hasErrorLabel === 'function') {
+    return RETRYABLE_ERROR_LABELS.some((label) => maybeMongoError.hasErrorLabel?.(label));
+  }
+  return false;
+}
+
+function getRetryDelayMs(attempt: number): number {
+  const base = Math.min(350, 15 * Math.pow(2, attempt - 1));
+  return base + Math.floor(Math.random() * 40);
 }
 
 @Injectable()
@@ -47,9 +55,11 @@ export class TransactionService {
           }
 
           if (attempt < MAX_TRANSACTION_RETRIES && isRetryableError(error)) {
+            const delayMs = getRetryDelayMs(attempt);
             this.logger.warn(
-              `Retrying MongoDB transaction after transient error (attempt ${attempt}/${MAX_TRANSACTION_RETRIES})`,
+              `Retrying MongoDB transaction after transient error (attempt ${attempt}/${MAX_TRANSACTION_RETRIES}, backoff ${delayMs}ms)`,
             );
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
             continue;
           }
 

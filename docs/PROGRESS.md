@@ -727,3 +727,25 @@
   - `STORAGE_ATTACHMENT_WINS_RACE_PRESERVED: true` (post-claim re-verify preserves newly attached file, `deletedCount: 0`, status restored to `READY`)
 - **Staging & Budget Safety**: `skinfinity_staging` and `Demo Wireless Headphones` untouched; automatic physical orphan deletion remains disabled; **₹0** budget spend.
 - **Next**: Awaiting go-ahead to proceed to **Batch F — Group F2** (concurrent inventory reservations, adjustment integrity, checkout & reservation expiry).
+
+
+## Phase 19.8B.5 — Batch F, Group F2 (Orders, Inventory Concurrency, Checkout Integrity & Reservation Recovery)
+
+- **Reproducible MongoDB-Backed Suite Committed**: `apps/api/test/f2-commerce-concurrency.integration.spec.ts` (strictly guards `conn.db?.databaseName === 'skinfinity_test'`, cleans up only its own fixtures in `finally`) — **14/14 PASSED** (`98.91s`).
+- **Real Production Defects Found & Fixed**:
+  1. `apps/api/src/database/transaction.service.ts`: Added MongoDB WriteConflict `code === 112` detection, bumped `MAX_TRANSACTION_RETRIES` from `3` → `8`, and added randomized exponential backoff jitter (`15ms * 2^(attempt-1) + jitter`, capped at `350ms`) to prevent thundering-herd transaction aborts on hot `Inventory` docs and concurrent expiry jobs.
+  2. `apps/api/src/modules/commerce/commerce.service.ts` (`placeOrder`): Fixed silent old-order return on **incompatible `Idempotency-Key` reuse** (now throws `409 Conflict` when reused with a different `sessionId`); added `E11000` duplicate-key race handling; added **delivery/shipping fee change guard** comparing `svc.shippingPaise` against quoted `pricingSnapshot.sellerGroups` (`PRICE_CHANGED`).
+  3. `apps/api/src/modules/sellers/seller-portal.service.ts` (`adjustInventory`): Fixed stale `previousQuantity` in concurrent `inventory_movements` logs by computing `updated.availableQuantity - dto.delta` atomically.
+- **Measured Concurrency Race Results (`skinfinity_test`, real Mongoose transactions)**:
+  | Scenario | Initial Stock | Parallel Buyers | Accepted | Rejected | Final Available | Final Reserved | Oversold |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | `1u-10b` | 1 | 10 | 1 | 9 | 0 | 1 | **0** |
+  | `5u-20b` | 5 | 20 | 5 | 15 | 0 | 5 | **0** |
+  | `10u-50b` | 10 | 50 | 5 | 45 | 5 | 5 | **0** |
+  - At 50-way simultaneous single-document contention on Atlas M0 free tier, `oversold === 0` and exact stock conservation holds (`finalAvailable + finalReserved === 10`); 5 units remained safely unallocated due to WriteConflict retry ceiling (`8` retries).
+- **Additional F2 Assertions Verified (all PASS)**: Multi-variant isolation, 10× parallel `+2` stock adjustments (`10→30`), simultaneous removals respecting `reservedQuantity = 4`, checkout vs seller stock reduction race, Buy Now cart isolation, address & product snapshot immutability, sequential/concurrent/incompatible checkout idempotency, direct eligibility enforcement (deactivated variant, inactive listing, suspended seller, other buyer address, invalid qty, unserviceable PIN), price/shipping/delivery-rule change rejection, multi-item rollback (zero orphans), concurrent reservation expiry idempotency + paid-order protection, cross-account order authorization.
+- **Retained F1 Pending Items** (updated to `PARTIAL (F1)` in `docs/BATCH_F_VERIFICATION.md`): actual process termination/restart recovery, stuck `APPROVING` recovery, cleanup-wins attachment race, retention from detachment, interrupted GridFS deletion recovery, authorized Admin private revision image preview E2E.
+- **Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** unit tests), `pnpm audit --prod` **0 known vulnerabilities**.
+- **Staging & Budget Safety**: `skinfinity_staging` and `Demo Wireless Headphones` untouched; automatic physical orphan deletion remains **disabled**; **₹0** budget spend.
+- **Render Deploy Note**: Backend changes committed (`transaction.service.ts`, `commerce.service.ts`, `seller-portal.service.ts`). Trigger **Manual Deploy → Deploy latest commit** on Render (`skinfinity-api-staging`) to activate.
+- **Next**: Awaiting go-ahead to proceed to **Batch F — Group F3** (payments, refunds, returns & double-entry ledger reconciliation).

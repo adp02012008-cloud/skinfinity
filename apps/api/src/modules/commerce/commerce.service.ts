@@ -900,17 +900,33 @@ export class CommerceService {
     }
 
     const buyerObjId = new Types.ObjectId(buyerId);
+    const sessionObjId = new Types.ObjectId(sessionId);
+    const scopedIdemKey = `${buyerId}:${trimmedKey}`;
 
-    // Check existing order created with this idempotency key (Payment stores unique idempotencyKey)
-    const existingPayment = await db.paymentModel.findOne({ idempotencyKey: `${buyerId}:${trimmedKey}` }).lean();
-    if (existingPayment) {
-      const existingOrder = await this.getBuyerOrderById(buyerId, existingPayment.parentOrderId.toString());
+    const resolveExistingIdempotency = async () => {
+      const existingPayment = await db.paymentModel.findOne({ idempotencyKey: scopedIdemKey }).lean();
+      if (!existingPayment) return null;
+      const requestedSession = await db.checkoutSessionModel
+        .findOne({ _id: sessionObjId, buyerId: buyerObjId })
+        .select('orderId')
+        .lean();
+      if (!requestedSession?.orderId || requestedSession.orderId.toString() !== existingPayment.parentOrderId.toString()) {
+        throw new ConflictException({
+          code: ERROR_CODES.CONFLICT,
+          message: 'Idempotency key has already been used for a different checkout session.',
+        });
+      }
+      return this.getBuyerOrderById(buyerId, existingPayment.parentOrderId.toString());
+    };
+
+    const existingOrder = await resolveExistingIdempotency();
+    if (existingOrder) {
       return existingOrder;
     }
 
-    const sessionObjId = new Types.ObjectId(sessionId);
-
-    const createdOrderId = await this.transactionService.runInTransaction(async (txSession) => {
+    let createdOrderId: string;
+    try {
+      createdOrderId = await this.transactionService.runInTransaction(async (txSession) => {
       const checkoutDoc = await db.checkoutSessionModel
         .findOne({ _id: sessionObjId, buyerId: buyerObjId })
         .session(txSession);
@@ -942,6 +958,7 @@ export class CommerceService {
       };
       const pricingSnap = checkoutDoc.pricingSnapshot as {
         appliedCoupon?: { couponId?: string; code: string; discountAmountPaise: number } | null;
+        sellerGroups?: Array<{ sellerId: string; shippingPaise: number }>;
       };
       const addressSnap = checkoutDoc.addressSnapshot as {
         pinCode: string;
@@ -1028,6 +1045,13 @@ export class CommerceService {
           throw new ConflictException({
             code: ERROR_CODES.ADDRESS_UNSERVICEABLE,
             message: svc.message ?? 'Selected address is not serviceable by one or more sellers.',
+          });
+        }
+        const quotedGroup = pricingSnap.sellerGroups?.find((g) => g.sellerId === sellerId);
+        if (quotedGroup && quotedGroup.shippingPaise !== svc.shippingPaise) {
+          throw new ConflictException({
+            code: ERROR_CODES.PRICE_CHANGED,
+            message: 'Delivery fee has changed since your quote was created. Please review an updated quote.',
           });
         }
         orderSubtotalPaise += sub;
@@ -1309,7 +1333,16 @@ export class CommerceService {
       );
 
       return parentOrder._id.toString();
-    });
+      });
+    } catch (error) {
+      if (error && typeof error === 'object' && (error as { code?: number }).code === 11000) {
+        const winningOrder = await resolveExistingIdempotency();
+        if (winningOrder) {
+          return winningOrder;
+        }
+      }
+      throw error;
+    }
 
     return this.getBuyerOrderById(buyerId, createdOrderId);
   }

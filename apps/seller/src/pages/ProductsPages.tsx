@@ -1661,7 +1661,7 @@ export function SellerListingsPage() {
                     <p className="font-medium text-slate-900">{l.productName}</p>
                     {l.variantLabel ? <p className="text-xs text-slate-500">{l.variantLabel}</p> : null}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-700">{l.sellerSku}</td>
+                  <td className="px-4 py-3 text-xs text-slate-700"><CopyableReference value={l.sellerSku} /></td>
                   <td className="px-4 py-3">
                     {editingId === l.id ? (
                       <div className="flex items-center gap-1.5">
@@ -1804,7 +1804,7 @@ export function SellerInventoryPage() {
                       <p className="font-medium text-slate-900">{i.productName}</p>
                       {i.variantLabel ? <p className="text-xs text-slate-500">{i.variantLabel}</p> : null}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-700">{i.sellerSku}</td>
+                    <td className="px-4 py-3 text-xs text-slate-700"><CopyableReference value={i.sellerSku} /></td>
                     <td className="px-4 py-3 text-slate-600">{i.onHandQuantity}</td>
                     <td className="px-4 py-3 text-slate-600">{i.reservedQuantity}</td>
                     <td className="px-4 py-3 font-semibold text-slate-900">{i.availableQuantity}</td>

@@ -39,10 +39,11 @@ export function OnboardingPage() {
   const [businessType, setBusinessType] = useState('INDIVIDUAL');
   const [acceptTerms, setAcceptTerms] = useState(false);
 
-  // Step 2: Business details
+  // Step 2: Business details (prefilled from account/registration info)
   const [description, setDescription] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState(user?.email ?? '');
+  const [contactPhone, setContactPhone] = useState(user?.phone ?? '');
+  const [showPassword, setShowPassword] = useState(false);
 
   // Step 3: Business address
   const [line1, setLine1] = useState('');
@@ -95,7 +96,9 @@ export function OnboardingPage() {
         markWebSessionHint();
       }
       setSession(res.data.user, res.data.accessToken, res.data.seller ?? null);
-      setNotice('Seller account created! Continue completing your store profile.');
+      if (!contactEmail.trim()) setContactEmail(email.trim().toLowerCase());
+      if (!contactPhone.trim() && phone.trim()) setContactPhone(phone.trim());
+      setNotice('Seller account created! Contact details have been prefilled for you.');
       setStep(1);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to register seller account.');
@@ -292,8 +295,18 @@ export function OnboardingPage() {
               </div>
               <Input label="Email Address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
               <div className="grid gap-3 sm:grid-cols-2">
-                <Input label="Password (min 15 chars)" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-                <Input label="Confirm Password" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+                <div className="relative">
+                  <Input label="Password (min 15 chars)" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((p) => !p)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-8 text-xs font-medium text-indigo-700 hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                <Input label="Confirm Password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input label="Legal Business Name" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="Demo Traders" required />

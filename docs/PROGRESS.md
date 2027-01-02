@@ -708,3 +708,22 @@
   - `deletedCount`: **0** (automatic physical deletion remains **disabled**).
 - **Verification**: `pnpm build` **9/9** (`@marketplace/api` compiled cleanly), `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**.
 - **Preserved Constraints**: `Demo Wireless Headphones` untouched in `skinfinity_staging`; zero staging files deleted; ₹0 budget spend; no Redis/BullMQ/external storage.
+
+
+## Phase 19.8B.5 — Batch F, Group F1 (Catalogue, Onboarding, Revision Fault-Injection & Storage Race Safety)
+
+- Created `docs/BATCH_F_VERIFICATION.md` consolidating F1–F6 requirements, severities, and deferred register.
+- **Real MongoDB-Backed F1 Tests on `skinfinity_test` — `11/11` TRUE (0 code defects discovered)**:
+  - `KYC_REJECTED_AS_REV_IMAGE: true` (`SELLER_DOCUMENT` stays `PRIVATE`)
+  - `CROSS_SELLER_IMAGE_THEFT_BLOCKED: true`
+  - `FAULT_ROLLBACK_PRODUCT_UNCHANGED: true` (injected crash during product update)
+  - `FAULT_ROLLBACK_NEW_VARIANT_DELETED: true`
+  - `FAULT_ROLLBACK_IMAGE_RESTORED_PRIVATE: true`
+  - `FAULT_ROLLBACK_REVISION_PENDING: true`
+  - `FAULT_ROLLBACK_SKU_AND_REF_IMMUTABLE: true` (`sellerSku` & `referenceCode` preserved)
+  - `CONCURRENT_APPROVE_SINGLE_WINNER: true` (`won: 1, lost: 1, finalName: "Conc Updated", finalVersion: 2`)
+  - `STALE_CATALOGUE_VERSION_BLOCKED: true`
+  - `STORAGE_FAIL_CLOSED_PRESERVED: true` (`inspectionErrors >= 1`, `deletedCount: 0`, asset stays `READY`)
+  - `STORAGE_ATTACHMENT_WINS_RACE_PRESERVED: true` (post-claim re-verify preserves newly attached file, `deletedCount: 0`, status restored to `READY`)
+- **Staging & Budget Safety**: `skinfinity_staging` and `Demo Wireless Headphones` untouched; automatic physical orphan deletion remains disabled; **₹0** budget spend.
+- **Next**: Awaiting go-ahead to proceed to **Batch F — Group F2** (concurrent inventory reservations, adjustment integrity, checkout & reservation expiry).

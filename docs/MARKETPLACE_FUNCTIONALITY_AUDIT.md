@@ -222,3 +222,9 @@ Keep the existing 4-collection architecture (`Product` → `ProductVariant` → 
 - Verified Admin Portal MFA Login, Dashboard, Sellers, Marketing & Banners CMS, Support Thread (including strict internal-note isolation), Reports CSV, Financial Reconciliation, and Dead-Letter Jobs end-to-end in Chromium against `skinfinity_test` (`tests/e2e/admin-operations-ux.spec.ts`: **3 passed, 0 failed, 0 skipped, 0 Axe violations**).
 - Confirmed `Demo Wireless Headphones` remains untouched in `skinfinity_staging`.
 - Remaining items: physical Android device testing (Batch G), Render manual deploy (`autoDeploy: false`), `AUD-022`/`AUD-023`, live payments/refunds/payouts under ₹0 budget, and Sub-batch D7 (shared navigation, notifications, accessibility & mobile).
+
+
+### Phase 19.8B.5 — Sub-batch D7 Verification Status
+- Verified canonical `/notifications` API, read/unread persistence, cross-seller/cross-buyer isolation, mobile drawer navigation, Axe accessibility, and 6-viewport responsive overflow (`tests/e2e/shared-navigation-notifications-ux.spec.ts`: **2 passed, 0 failed, 0 skipped, 0 Axe violations**).
+- Both Buyer & Seller Android debug APKs rebuilt against staging API URL.
+- Remaining items: physical Android device testing (Batch G), Render manual deploy (`autoDeploy: false`), `AUD-022`/`AUD-023`, live payments/refunds/payouts under ₹0 budget, and **Sub-batch D8** (final route-by-route verification & audit closure).

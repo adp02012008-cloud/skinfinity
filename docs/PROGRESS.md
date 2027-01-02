@@ -639,3 +639,18 @@
   - Verified live: Dashboard metrics & direct link to Pending Sellers, Seller list & details, Marketing & Banners CMS create/LIVE/Disable lifecycle, Support thread (public reply + hidden internal note verified strictly excluded from Buyer API response + Resolve), Reports CSV snapshot export, Financial Reconciliation, and Dead-Letter Jobs UI.
 - **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**. Admin Portal remains web-only (no APK required).
 - **Remaining Honesty Notes**: Physical Android device testing (Buyer & Seller) remains under Batch G; `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Live payments, refunds, and payouts remain disabled. Budget spend: **₹0**.
+
+
+## Phase 19.8B.5 — Sub-batch D7 Shared Navigation, Notifications, Accessibility & Mobile Usability
+
+- **Real Defects Found & Fixed**:
+  - `apps/api/src/modules/sellers/seller-portal.controller.ts`: Removed 3 duplicate legacy notification routes (`GET /notifications`, `POST /notifications/:id/read`, `POST /notifications/read-all`) that shadowed the canonical `NotificationsController` (`jobs.controller.ts`) and returned `{ success, data: [] }` without `{ items, unreadCount }`. Also removed the unused `AuthContext` import.
+  - `packages/ui/src/components/DesignPrimitives.tsx` (`NotificationList`): Upgraded notification timestamp text from `text-slate-400` (`2.56:1`) to `text-slate-600` (`7.5:1`) — fixes WCAG AA contrast across Buyer, Seller, and Admin simultaneously.
+  - `apps/buyer/src/layouts/BuyerLayout.tsx`: Added explicit `aria-label="Search products, brands, and categories"` on header search input and upgraded icon contrast (`text-slate-500`, `aria-hidden="true"`).
+- **Authenticated Browser E2E Verification (`tests/e2e/shared-navigation-notifications-ux.spec.ts`, `skinfinity_test`)**:
+  - **`2 passed (20.1s)`**, **0 failed**, **0 skipped**, **0 Axe violations**.
+  - Verified live: unauthenticated redirect `/notifications → /login`, Seller canonical `GET /notifications` (`unreadCount`, `Mark read`, `Mark all as read`), MongoDB persistence (`aUnread === 0`, `bUnread === 1`), cross-seller & cross-buyer notification isolation, Seller mobile drawer (`390×844`) open/navigate/close, and **0 horizontal overflow across all 6 viewports** (`360×800`, `390×844`, `768×1024`, `1024×768`, `1366×768`, `1440×900`).
+  - Screenshots saved in `test-results/shared-d7-ux/` (`seller-notifications.png`, `seller-mobile-nav.png`, `buyer-notifications.png`, `buyer-mobile-390.png`).
+- **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**.
+- **Android Debug APKs**: Rebuilt **both Buyer and Seller** debug APKs with `VITE_API_BASE_URL=https://skinfinity-api-staging.onrender.com/api/v1` (`BUILD SUCCESSFUL`). Physical device testing remains pending under Batch G (no ADB device connected).
+- **Remaining Honesty Notes**: `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Live payments, refunds, and payouts remain disabled. Budget spend: **₹0**.

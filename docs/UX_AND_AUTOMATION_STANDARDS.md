@@ -34,3 +34,9 @@ These standards apply permanently to every existing and future feature across:
    - Sticky/independently scrollable desktop sidebars, collapsible mobile drawers, touch-friendly targets, safe-area padding, and no horizontal overflow.
 10. **Honest status reporting.**
     - Never present deferred placeholders (e.g. Marketing Banners, Reports, Email/SMS, real KYC encryption) as completed features.
+
+
+## Canonical Shared Notification & Responsive Standards (D7)
+- All portals (Buyer, Seller, Admin) use the single canonical `NotificationsController` (`/api/v1/notifications`, returning `{ items, unreadCount }`). Never register duplicate `/notifications` routes in feature controllers.
+- Shared UI text on white/light surfaces must meet WCAG AA (`>= 4.5:1`); avoid `text-slate-400` for readable timestamps or metadata (use `text-slate-600`).
+- Zero unintended horizontal overflow across standard viewports (`360×800`, `390×844`, `768×1024`, `1024×768`, `1366×768`, `1440×900`).

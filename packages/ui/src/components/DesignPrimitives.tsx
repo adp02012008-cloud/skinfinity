@@ -146,7 +146,7 @@ export function NotificationList({
                     {!n.isRead && <Badge tone="info">New</Badge>}
                   </div>
                   <p className="text-xs text-slate-600">{n.message}</p>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-600">
                     {new Date(n.createdAt).toLocaleString()}
                   </p>
                 </div>

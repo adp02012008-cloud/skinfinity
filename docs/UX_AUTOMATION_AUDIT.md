@@ -104,3 +104,11 @@ Verified read-only on `skinfinity_staging` (zero records modified):
 - Upgraded `AdminSupportPage` with full conversation thread management, `CUSTOMER VISIBLE` reply composer, `INTERNAL NOTE` composer (verified hidden from Buyer API), and ticket resolution; added `CopyableReference` for return/ticket/dispute references.
 - Hardened CSV exports in `AdminReportsPage` against spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
 - Executed `tests/e2e/admin-operations-ux.spec.ts`: **3 passed (22.9s)**, 0 failed, 0 skipped, 0 Axe violations (desktop + `390×844` mobile), using real TOTP MFA.
+
+
+### Sub-batch D7 Closure Update (Verified via Real Browser E2E)
+- Removed 3 duplicate `/notifications` routes from `SellerPortalController` so the canonical `NotificationsController` (`jobs.controller.ts`) serves `{ items, unreadCount }` to Buyer, Seller, and Admin.
+- Upgraded `NotificationList` timestamp contrast (`text-slate-400` → `text-slate-600`) in `@marketplace/ui` across all 3 apps.
+- Added `aria-label` on Buyer header search input and `aria-hidden` + contrast fix on search icon.
+- Executed `tests/e2e/shared-navigation-notifications-ux.spec.ts`: **2 passed (20.1s)**, 0 failed, 0 skipped, 0 Axe violations, 0 horizontal overflow across all 6 viewports (`360×800` through `1440×900`).
+- Rebuilt **both Buyer and Seller Android debug APKs** targeting `https://skinfinity-api-staging.onrender.com/api/v1`.

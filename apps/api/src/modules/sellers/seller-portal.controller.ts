@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Types } from 'mongoose';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
-import { CurrentUser, JwtAuthGuard, type AuthContext } from '../auth/guards/auth.guards';
+import { CurrentUser, JwtAuthGuard } from '../auth/guards/auth.guards';
 import {
   AdjustInventoryDto,
   CreateListingDto,
@@ -324,25 +324,5 @@ export class SellerPortalController {
   @Delete('seller/staff/:id')
   async revokeStaff(@CurrentUser() ctx: SellerRequestContext, @Param('id', ParseObjectIdPipe) id: Types.ObjectId) {
     return { success: true, data: await this.service.revokeStaff(ctx, id) };
-  }
-
-  @Get('notifications')
-  async listNotifications(@CurrentUser() user: AuthContext) {
-    return { success: true, data: await this.service.listNotifications(user.userId) };
-  }
-
-  @Post('notifications/:id/read')
-  @HttpCode(HttpStatus.OK)
-  async markNotificationRead(
-    @CurrentUser() user: AuthContext,
-    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
-  ) {
-    return { success: true, data: await this.service.markNotificationRead(user.userId, id) };
-  }
-
-  @Post('notifications/read-all')
-  @HttpCode(HttpStatus.OK)
-  async markAllNotificationsRead(@CurrentUser() user: AuthContext) {
-    return { success: true, data: await this.service.markAllNotificationsRead(user.userId) };
   }
 }

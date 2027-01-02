@@ -617,9 +617,9 @@ export class CommerceService {
     const normalizedState = state.trim().toLowerCase();
 
     const matched =
-      rules.find((r) => r.pinCodes.includes(normalizedPin)) ??
-      rules.find((r) => r.states.some((s) => s.trim().toLowerCase() === normalizedState)) ??
-      rules.find((r) => r.pinCodes.length === 0 && r.states.length === 0);
+      rules.find((r) => (r.pinCodes ?? []).includes(normalizedPin)) ??
+      rules.find((r) => (r.states ?? []).some((s) => s.trim().toLowerCase() === normalizedState)) ??
+      rules.find((r) => (r.pinCodes ?? []).length === 0 && (r.states ?? []).length === 0);
 
     if (!matched) {
       return {

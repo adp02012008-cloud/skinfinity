@@ -979,7 +979,18 @@ export function ProductDetailPage() {
               <ShoppingCart className="h-4 w-4" />
               <span>{isAdding ? 'Adding...' : 'Add to Cart'}</span>
             </Button>
-            <Button variant="secondary" onClick={() => void addToCart(true)} disabled={!activeOffer || !offerInStock || isAdding}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (!accessToken) {
+                  setActionMsg('Please sign in first to buy this item.');
+                  return;
+                }
+                if (!activeOffer) return;
+                navigate(`/checkout?buyNowListingId=${encodeURIComponent(activeOffer.listingId)}&qty=${quantity}`);
+              }}
+              disabled={!activeOffer || !offerInStock}
+            >
               Buy Now
             </Button>
             <Button variant="outline" onClick={() => void addToWishlist()} disabled={isSavingWish}>

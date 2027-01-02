@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
-import { Badge, Button, Card, Input } from '@marketplace/ui';
+import { Badge, Button, Card, CopyableReference, Input } from '@marketplace/ui';
 import type { ShipmentSummary } from '@marketplace/shared-types';
 import { apiClient } from '../lib/api';
 import { useAuthStore } from '../stores/authStore';
@@ -68,7 +68,7 @@ export function OrderTrackingPage() {
             <Card key={s.id} className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
-                  <p className="font-mono text-sm font-semibold text-slate-900">{s.shipmentNumber || s.id}</p>
+                  <CopyableReference label="Shipment" value={s.shipmentNumber || s.id} />
                   <p className="text-xs text-slate-500">
                     {s.shippingMethod} {s.courierName ? `· ${s.courierName}` : ''} {s.trackingNumber ? `· ${s.trackingNumber}` : ''}
                   </p>
@@ -97,7 +97,7 @@ export function OrderTrackingPage() {
                       {e.status} <span className="text-[11px] font-normal text-slate-500">({e.source})</span>
                     </p>
                     <p className="text-xs text-slate-600">{e.description}</p>
-                    <p className="text-[11px] text-slate-400">{new Date(e.eventAt).toLocaleString()}</p>
+                    <p className="text-[11px] text-slate-600">{new Date(e.eventAt).toLocaleString()}</p>
                   </li>
                 ))}
               </ul>

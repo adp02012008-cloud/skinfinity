@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Minus, Package, Plus, ShoppingCart, Trash2 } from 'lucide-react';
-import { Badge, Button, Card, Input } from '@marketplace/ui';
+import { Badge, Button, Card, CopyableReference, Input } from '@marketplace/ui';
 import type {
   Cart,
   CheckoutAddress,
@@ -148,7 +148,12 @@ export function CartPage() {
                         <div className="mt-1 flex items-center gap-2">
                           <span className="font-semibold text-slate-900">{formatInr(item.unitSellingPricePaise)}</span>
                           {item.unitMrpPaise > item.unitSellingPricePaise && (
-                            <span className="text-xs text-slate-400 line-through">{formatInr(item.unitMrpPaise)}</span>
+                            <>
+                              <span className="text-xs text-slate-600 line-through">{formatInr(item.unitMrpPaise)}</span>
+                              <Badge tone="success">
+                                {Math.round(((item.unitMrpPaise - item.unitSellingPricePaise) / item.unitMrpPaise) * 100)}% off
+                              </Badge>
+                            </>
                           )}
                         </div>
                         {!item.isEligible && (
@@ -280,9 +285,24 @@ export function CheckoutPage() {
 
   const { data: addresses = [], isLoading: loadingAddresses } = useQuery<CheckoutAddress[]>({
     queryKey: ['buyer-addresses'],
-    queryFn: () => apiClient.request<CheckoutAddress[]>('/addresses', { headers }),
+    queryFn: async () => {
+      const res = await apiClient.request<{ success?: boolean; data?: Array<CheckoutAddress & { _id?: string; isDefault?: boolean }> } | Array<CheckoutAddress & { _id?: string; isDefault?: boolean }>>(
+        '/users/me/addresses',
+        { headers },
+      );
+      const raw = Array.isArray(res) ? res : (res?.data ?? []);
+      return raw.map((a) => ({ ...a, id: a.id || a._id || '' }));
+    },
     enabled: Boolean(user),
   });
+
+  // Auto-select default (or first) saved address for convenience
+  useEffect(() => {
+    if (!selectedAddressId && addresses.length > 0) {
+      const preferred = addresses.find((a) => (a as CheckoutAddress & { isDefault?: boolean }).isDefault) ?? addresses[0];
+      setSelectedAddressId(preferred.id);
+    }
+  }, [addresses, selectedAddressId]);
 
   const quoteMutation = useMutation({
     mutationFn: () =>
@@ -322,7 +342,10 @@ export function CheckoutPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Badge tone="warning">Development Test Checkout — No Real Money Charged</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="warning">Development Test Checkout — No Real Money Charged</Badge>
+          {buyNowListingId ? <Badge tone="info">Buy Now — Existing cart preserved</Badge> : null}
+        </div>
         <h1 className="mt-2 text-2xl font-bold text-slate-900">Checkout</h1>
       </div>
 
@@ -534,7 +557,7 @@ export function OrderConfirmationPage() {
         <CheckCircle2 className="h-9 w-9 text-emerald-600" />
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Order Confirmed (Development Test)</h1>
-          <p className="text-sm text-slate-600">Order number: <strong>{order.orderNumber}</strong></p>
+          <div className="mt-1"><CopyableReference label="Order" value={order.orderNumber} /></div>
         </div>
       </div>
 
@@ -644,9 +667,11 @@ export function BuyerOrderDetailPage() {
           <h1 className="text-2xl font-bold text-slate-900">{order.orderNumber}</h1>
           <p className="text-sm text-slate-500">Placed on {new Date(order.createdAt).toLocaleString()}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge tone={order.orderStatus === 'CANCELLED' ? 'danger' : 'success'}>{order.orderStatus}</Badge>
           <Badge tone="neutral">Payment: {order.paymentStatus}</Badge>
+          <Link to={`/account/orders/${order.id}/tracking`}><Button size="sm" variant="outline">Track Shipments</Button></Link>
+          <Link to={`/account/support?orderId=${encodeURIComponent(order.id)}`}><Button size="sm" variant="outline">Need Help?</Button></Link>
           {order.orderStatus === 'PENDING_PAYMENT' && (
             <Link to={`/checkout/payment/${order.id}`}><Button size="sm">Complete Test Payment</Button></Link>
           )}
@@ -701,7 +726,7 @@ export function BuyerOrderDetailPage() {
                 <li key={h.id} className="border-l-2 border-indigo-200 pl-3">
                   <p className="font-medium text-slate-800">{h.newStatus}</p>
                   {h.reason && <p className="text-xs text-slate-500">{h.reason}</p>}
-                  <p className="text-[11px] text-slate-400">{new Date(h.createdAt).toLocaleString()}</p>
+                  <p className="text-[11px] text-slate-600">{new Date(h.createdAt).toLocaleString()}</p>
                 </li>
               ))}
             </ul>

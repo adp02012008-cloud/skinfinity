@@ -90,3 +90,10 @@ Verified read-only on `skinfinity_staging` (zero records modified):
 - Fixed 5 real bugs in `buyer.service.ts` / `buyer.controller.ts` (slug category/brand filter, brand search, real offer/price/MRP/discount/stock enrichment, `minPrice`/`maxPrice`/`inStock`/`price_asc`/`price_desc`, deactivated-variant offer filtering + `returnWindowDays` + `availableQuantity`).
 - Upgraded `HomePage`, `ProductsPage`, `SearchPage`, and `ProductDetailPage` with real discount cards, URL-persisted filters, persisted delivery PIN with auto-revalidation, real `estimatedMinDays–estimatedMaxDays` delivery days, quantity selector, Buy Now, return policy, specifications, and Axe heading/contrast fixes.
 - Executed `tests/e2e/buyer-discovery-product-ux.spec.ts`: **3 passed (23.3s)**, 0 failed, 0 skipped, 0 Axe violations (desktop + `390×844` mobile).
+
+
+### Sub-batch D5 Closure Update (Verified via Real Browser E2E)
+- Fixed critical production bug in `CheckoutPage`: `/addresses` → `/users/me/addresses` with `{ success, data }` unwrap & `_id → id` normalization + auto-selection of default/first saved address.
+- Fixed defensive null-coalescing in `CommerceService.resolveSellerServiceability` (`r.pinCodes ?? []`, `r.states ?? []`).
+- Switched **Buy Now** to isolated `/checkout?buyNowListingId=...&qty=...` preserving existing cart; added Cart MRP/% off badges, Order Detail **Track Shipments** & **Need Help?** links, `CopyableReference` on Order Confirmation/Tracking/Returns/Support, and Buyer Support category/order picker + conversation thread.
+- Executed `tests/e2e/buyer-checkout-orders-ux.spec.ts`: **3 passed (29.0s)**, 0 failed, 0 skipped, 0 Axe violations (desktop + `390×844` mobile).

@@ -604,3 +604,22 @@
   - Verified live: active banner shown, future/expired/disabled banners & draft products hidden, real `₹750.00` + `25% off` cards, brand search, special-character safe regex, category slug filter, URL filter persistence across `goBack()`, In-Stock Only filter, variant switching (`Blue / M` → `Black / L`), deactivated variant hidden, multi-seller offer switching (`Alpha` → `Beta`), real `2–4 days` PIN serviceability + `localStorage` persistence, `qty: 2` Add to Cart, and direct API rejection of deactivated-variant cart add.
 - **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**, Buyer Android debug APK rebuilt (`BUILD SUCCESSFUL in 21s`).
 - **Remaining Honesty Notes**: Physical Android device testing remains under Batch G; `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Budget spend: **₹0**.
+
+
+## Phase 19.8B.5 — Sub-batch D5 Buyer Cart, Checkout, Orders, Returns, Refunds & Support Simplification
+
+- **Critical Production Bugs Found & Fixed**:
+  - `apps/buyer/src/pages/CommercePages.tsx` (`CheckoutPage`): Called non-existent `GET /addresses` and expected a raw array instead of `GET /users/me/addresses` with `{ success: true, data: [...] }` envelope & `_id → id` normalization — previously left `Review Quote` permanently disabled for all buyers. Fixed + added auto-selection of default/first saved address.
+  - `apps/api/src/modules/commerce/commerce.service.ts` (`resolveSellerServiceability`): Added defensive null-coalescing (`r.pinCodes ?? []`, `r.states ?? []`) preventing 500 `TypeError` on sparse serviceability rules missing optional arrays.
+  - `apps/buyer/src/pages/CommercePages.tsx` (`OrderConfirmationPage`): Restored `<h1>` heading alongside `CopyableReference` (caught by Axe `page-has-heading-one`).
+- **Buyer UX & Accessibility Upgrades**:
+  - `apps/buyer/src/pages/CataloguePages.tsx`: **Buy Now** now routes directly to `/checkout?buyNowListingId=...&qty=...` without altering the buyer's existing cart.
+  - `apps/buyer/src/pages/CommercePages.tsx`: Added crossed-out MRP + auto `% off` discount badges in Cart, `Buy Now — Existing cart preserved` badge in Checkout, direct **Track Shipments** & **Need Help?** links on Order Detail, `CopyableReference` on Order Confirmation, and WCAG AA timestamp contrast (`text-slate-600`).
+  - `apps/buyer/src/pages/TrackingPage.tsx`: Added `CopyableReference` for `shipmentNumber` and fixed timestamp contrast (`text-slate-600`).
+  - `apps/buyer/src/pages/ReturnsSupportPages.tsx`: Added **Issue Category** selector, **Related Order** dropdown (auto-preselected from `?orderId=...`, zero manual DB IDs), `CopyableReference` for return & ticket numbers, and expandable **Conversation** thread with reply composer.
+- **Authenticated Browser E2E Verification (`tests/e2e/buyer-checkout-orders-ux.spec.ts`, `skinfinity_test`)**:
+  - **`3 passed (29.0s)`**, **0 failed**, **0 skipped**, **0 Axe violations** (desktop + `390×844` mobile).
+  - Screenshots saved in `test-results/buyer-d5-ux/` (`cart-desktop.png`, `checkout-review.png`, `sandbox-payment.png`, `order-confirmation.png`, `order-detail.png`, `tracking-desktop.png`, `support-mobile.png`).
+  - Verified live: multi-seller cart (`D5 Alpha` + `D5 Beta`, `25% off`), auto-selected default address (`600001`), unserviceable address (`110001`) blocked with `Place Order` disabled, split parent + 2 seller orders (`₹1,690.00`), sandbox failure → retry success, MongoDB `paymentStatus === 'CAPTURED'` & `soCount === 2`, **Buy Now** preserves existing cart, Order History/Detail, Tracking timeline, auto-associated Support ticket + conversation reply, and cross-buyer order isolation (`403`/`404`).
+- **Full Verification**: `pnpm build` **9/9**, `pnpm typecheck` **14/14**, `pnpm lint` **14/14**, `pnpm test` **14/14** (**16/16** API suites, **85/85** tests), `pnpm audit --prod` **0 known vulnerabilities**, Buyer Android debug APK rebuilt (`BUILD SUCCESSFUL in 12s`).
+- **Remaining Honesty Notes**: Physical Android device testing remains under Batch G; `skinfinity-api-staging` on Render has `autoDeploy: false` and requires **Manual Deploy → Deploy latest commit**; `Demo Wireless Headphones` remains untouched in `skinfinity_staging`. Live payments, refunds, and payouts remain disabled. Budget spend: **₹0**.

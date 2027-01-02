@@ -36,6 +36,7 @@ export function SellerLoginPage() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [statusRetryToken, setStatusRetryToken] = useState<string | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const {
     register,
@@ -129,8 +130,24 @@ export function SellerLoginPage() {
       ) : null}
 
       <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-        <Input label="Email address" type="email" error={errors.email?.message} {...register('email')} />
-        <Input label="Password" type="password" error={errors.password?.message} {...register('password')} />
+        <Input label="Email address" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
+        <div className="relative">
+          <Input
+            label="Password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            error={errors.password?.message}
+            {...register('password')}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute right-3 top-8 text-xs font-medium text-indigo-700 hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+          >
+            {showPassword ? 'Hide' : 'Show'}
+          </button>
+        </div>
         <Button type="submit" className="w-full" disabled={isSubmitting || checkingStatus}>
           {isSubmitting ? 'Signing in...' : checkingStatus ? 'Checking account status...' : 'Sign in'}
         </Button>

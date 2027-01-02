@@ -180,7 +180,7 @@ export function SellerProductsPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Input
-          placeholder="Search products by name..."
+          placeholder="Search by name, SKU, or ref..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
@@ -265,6 +265,9 @@ export function SellerProductsPage() {
                         </div>
                         <div className="min-w-0">
                           <p className="font-medium text-slate-900">{p.name}</p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <CopyableReference label="Ref" value={p.referenceCode} />
+                          </div>
                           <p className="text-[11px] text-slate-500">
                             {p.imageAssetIds?.length ?? 0}/{MAX_PRODUCT_IMAGES} images
                             {p.updatedAt ? ` · ${new Date(p.updatedAt).toLocaleDateString()}` : ''}
@@ -278,7 +281,15 @@ export function SellerProductsPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">{p.categoryName ?? '—'}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-700">{skuOrVar}</td>
+                    <td className="px-4 py-3 text-xs text-slate-700">
+                      {(p.variantCount ?? 0) > 0 ? (
+                        <span className="font-mono">{skuOrVar}</span>
+                      ) : hasListing && p.sellerSku ? (
+                        <CopyableReference value={p.sellerSku} />
+                      ) : (
+                        <span className="text-amber-700">{skuOrVar}</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-xs font-semibold text-slate-900">
                       {hasListing ? formatPriceRange(p.minPricePaise, p.maxPricePaise) : <span className="font-normal text-amber-700">Not configured</span>}
                     </td>

@@ -365,7 +365,16 @@ export class SellerPortalService {
     if (params.categoryId && Types.ObjectId.isValid(params.categoryId)) {
       filter.categoryId = new Types.ObjectId(params.categoryId);
     }
-    if (params.search?.trim()) filter.name = { $regex: escapeRegex(params.search), $options: 'i' };
+    if (params.search?.trim()) {
+      const rx = { $regex: escapeRegex(params.search.trim()), $options: 'i' };
+      const skuHits = await listingModel.find({ sellerId, sellerSku: rx }).select('productId').lean();
+      const matchedProductIds = skuHits.map((h) => h.productId);
+      filter.$or = [
+        { name: rx },
+        { referenceCode: rx },
+        ...(matchedProductIds.length ? [{ _id: { $in: matchedProductIds } }] : []),
+      ];
+    }
 
     const safePage = Math.max(1, params.page);
     const safeLimit = Math.min(Math.max(1, params.limit), 100);
@@ -413,6 +422,7 @@ export class SellerPortalService {
         id: pid,
         name: p.name,
         slug: p.slug,
+        referenceCode: p.referenceCode ?? null,
         description: p.description,
         shortDescription: p.shortDescription ?? '',
         categoryId: p.categoryId?.toString() ?? '',
